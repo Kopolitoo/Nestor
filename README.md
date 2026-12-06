@@ -52,7 +52,15 @@ Prunel (regard)  ─┼─►  Nestor (http://127.0.0.1:8765)  ─►  prises et
 | « crée une liste » | demande « Comment voulez-vous appeler la nouvelle liste ? » |
 | « montre la liste des courses », « ouvre les notes » | ouvre la page des notes |
 | « partage la liste des courses », « envoie les courses par mail » | ouvre WhatsApp (ou un courrier) avec la liste écrite |
-| « ajoute une tâche » | demande son nom, puis le rappel (noté dans la liste Tâches ; il ne sonne pas encore) |
+| « ajoute une tâche » | demande son nom, puis « quand voulez-vous un rappel ? » (« demain à 10 heures », « lundi prochain », « dans 2 heures », « pas de rappel ») |
+| « ajoute une tâche appeler Paul jeudi à 14 h » | tout en une phrase |
+
+Rappels : la date est rangée dans la note (`- [ ] Appeler Paul ⏰ 2026-12-10 14:00`) et
+s'affiche sur la page (en orange une fois passée). À l'heure dite, Nestor montre une
+notification Windows avec un son (bouton « Voir » : ouvre la liste). Un rappel manqué
+(PC éteint) est montré au démarrage s'il a moins de 24 heures. Les rappels déjà montrés sont
+notés dans `Documents\Nestor\rappels_montres.json`. Sur la page, dans la liste Tâches, une
+date écrite à la fin (« appeler Paul demain à 10 h ») devient le rappel.
 
 Questions de suivi : la réponse contient `question` et `attente: "texte"` ; la phrase suivante
 est envoyée à `POST /reponse {"texte"}` (« annule » abandonne ; oubliée au bout de 60 s).
@@ -227,11 +235,13 @@ Fait :
 14. ~~Vocea : mot-clé « Nestor » (la phrase entière va à Nestor), créer / montrer une liste,
     ajouter une note, ajouter une tâche ; questions de suivi (Vocea PR #30).~~
 15. ~~Partage d'une liste : WhatsApp, e-mail, copier (page et voix).~~
+16. a. ~~Rappels des tâches sur le PC : dates dites en français, notification Windows et son,
+    sans Internet.~~
 8. ~~Page web de réglages : compte Tuya, ajout des appareils, pièces, prise mère,
    protections, édition des appareils.~~ D'autres marques et protocoles un jour.
 
 À faire (assistant) :
-16. **Tâches et rappels** synchronisés avec Google Tasks (visibles dans Google Agenda),
+16. b. **Tâches** synchronisées avec Google Tasks (visibles dans Google Agenda),
     facultatif.
 17. **Agenda** local, synchronisé dans les deux sens avec Google Agenda, facultatif.
 18. Tri des tâches **par date** ou **par priorité** (après l'étape 16, quand les tâches
