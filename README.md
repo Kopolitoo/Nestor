@@ -47,6 +47,15 @@ Prunel (regard)  ─┼─►  Nestor (http://127.0.0.1:8765)  ─►  prises et
 | « combien consomme la télé » | consommation en watts |
 | « est-ce que la télé est allumée » | état |
 | « où en est l'impression » | état de la K1 |
+| « ajoute du pain à la liste des courses », « note pour Vocea : … » | ajoute une note |
+| « crée une liste appelée Cartons (dans le groupe Déménagement) » | crée une liste |
+| « crée une liste » | demande « Comment voulez-vous appeler la nouvelle liste ? » |
+| « montre la liste des courses », « ouvre les notes » | ouvre la page des notes |
+| « ajoute une tâche » | demande son nom, puis le rappel (noté dans la liste Tâches ; il ne sonne pas encore) |
+
+Questions de suivi : la réponse contient `question` et `attente: "texte"` ; la phrase suivante
+est envoyée à `POST /reponse {"texte"}` (« annule » abandonne ; oubliée au bout de 60 s).
+Avec Vocea, toute phrase qui commence par « Nestor » arrive ici entière (`nestor/assistant.py`).
 
 Le mot-clé « Nestor » au début de la phrase est accepté et retiré (dans Vocea, les commandes
 de l'assistant commencent toutes par « Nestor » : « Nestor, allume la lumière »). Un nom mal entendu est
