@@ -18,7 +18,7 @@ import time
 from .config import ConfigImprimante
 from .texte import slug
 
-log = logging.getLogger("maison.imprimantes")
+log = logging.getLogger("nestor.imprimantes")
 
 PORT_WS = 9999
 DUREE_LECTURE = 3.0      # secondes au plus pour lire l'état

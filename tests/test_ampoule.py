@@ -2,8 +2,8 @@
 
 import pytest
 
-from maison.appareils import AmpouleTuya
-from maison.config import ConfigAppareil
+from nestor.appareils import AmpouleTuya
+from nestor.config import ConfigAppareil
 
 
 class FausseTinytuya:

@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Maison — consommation des prises</title>
+<title>Nestor — consommation des prises</title>
 <style>
-  /* Page servie par Maison (127.0.0.1) : rien d'extérieur. Grandes cibles pour le regard. */
+  /* Page servie par Nestor (127.0.0.1) : rien d'extérieur. Grandes cibles pour le regard. */
 :root {
     color-scheme: dark;
     --surface-0: #101113;
@@ -192,7 +192,7 @@ async function charger() {
                                    + `&debut=${Math.floor(debut)}&fin=${Math.ceil(fin)}`);
     $("message").textContent = "";
   } catch (e) {
-    $("message").textContent = "Maison ne répond pas : " + e.message;
+    $("message").textContent = "Nestor ne répond pas : " + e.message;
     return;
   }
   dessiner();
@@ -340,7 +340,7 @@ function tracer(p, d, div, svg) {
     return;
   }
 
-  // La courbe des moyennes ; un trou (Maison arrêté, prise absente) coupe la ligne.
+  // La courbe des moyennes ; un trou (Nestor arrêté, prise absente) coupe la ligne.
   let chemin = "", precedent = null;
   for (const [t, m] of points) {
     const coupe = precedent == null || t - precedent > 2.5 * d.pas_s;
@@ -393,7 +393,7 @@ function tracer(p, d, div, svg) {
     const d = await lireJson("/historique/prises");
     etat.prises = d.prises.map((p, rang) => ({ ...p, rang }));
   } catch (e) {
-    $("message").textContent = "Maison ne répond pas : " + e.message;
+    $("message").textContent = "Nestor ne répond pas : " + e.message;
     return;
   }
   const voulue = new URLSearchParams(location.search).get("prise");

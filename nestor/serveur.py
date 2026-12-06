@@ -31,9 +31,10 @@ Adresses (réponses en JSON) :
   POST /reglages/chercher             -> cherche sur le réseau local (sans le nuage) les
                                          appareils qui ne répondent pas ; suivi : /reglages/tuya
 
-Chaque POST doit porter l'en-tête « X-Maison: 1 » : une page web ouverte dans le navigateur ne
-peut pas l'ajouter sans autorisation, elle ne peut donc pas piloter la maison à votre place.
-Les pages servies par Maison elles-mêmes l'ajoutent (même origine). Un en-tête Origin venant
+Chaque POST doit porter l'en-tête « X-Nestor: 1 » (l'ancien « X-Maison: 1 » reste accepté) : une
+page web ouverte dans le navigateur ne peut pas l'ajouter sans autorisation, elle ne peut donc
+pas piloter la maison à votre place. Les pages servies par Nestor elles-mêmes l'ajoutent (même
+origine). Un en-tête Origin venant
 d'un autre site est refusé.
 Réponse d'un ordre : {"ok", "reponse" (phrase à dire), "confirmation" (question, si une
 confirmation est demandée : renvoyer le même ordre avec "confirme": true), "etat"}.
@@ -53,14 +54,14 @@ from . import __version__
 from .maison import Maison
 from .reglages import RefusReglage, Reglages
 
-log = logging.getLogger("maison.serveur")
+log = logging.getLogger("nestor.serveur")
 
 HOTES_AUTORISES = {"127.0.0.1", "localhost"}
 TAILLE_MAX = 10_000
 PAGE_HISTORIQUE = Path(__file__).with_name("historique.html")
 PAGE_MAISON = Path(__file__).with_name("maison.html")
 PAGE_REGLAGES = Path(__file__).with_name("reglages.html")
-# La page n'a le droit de parler qu'à Maison ; rien d'extérieur (ni police, ni script).
+# La page n'a le droit de parler qu'à Nestor ; rien d'extérieur (ni police, ni script).
 CSP_PAGE = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
             "connect-src 'self'; img-src data:; frame-ancestors 'none'")
 DUREE_MAX_S = 400 * 86400
@@ -70,7 +71,7 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                   reglages: Reglages | None = None) -> ThreadingHTTPServer:
     """`reglages` : None = page de réglages désactivée (tests qui n'en ont pas besoin)."""
     class Gestionnaire(BaseHTTPRequestHandler):
-        server_version = f"Maison/{__version__}"
+        server_version = f"Nestor/{__version__}"
 
         def log_message(self, format, *args):      # noqa: A002 (nom imposé)
             log.debug("%s - %s", self.address_string(), format % args)
@@ -173,7 +174,7 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
             except Exception:
                 log.exception("Réglages : erreur imprévue")
                 return self._json(500, {"ok": False,
-                                        "reponse": "Erreur imprévue, voir le journal de Maison."})
+                                        "reponse": "Erreur imprévue, voir le journal de Nestor."})
             return self._json(404, {"ok": False, "reponse": "Adresse inconnue."})
 
         def _chemin(self) -> list[str]:
@@ -232,8 +233,8 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                 corps, illisible = {}, True
             if not self._hote_correct() or not self._origine_correcte():
                 return self._json(403, {"ok": False, "reponse": "Hôte refusé."})
-            if self.headers.get("X-Maison") != "1":
-                return self._json(403, {"ok": False, "reponse": "En-tête X-Maison manquant."})
+            if "1" not in (self.headers.get("X-Nestor"), self.headers.get("X-Maison")):
+                return self._json(403, {"ok": False, "reponse": "En-tête X-Nestor manquant."})
             if illisible:
                 return self._json(400, {"ok": False, "reponse": "Demande illisible."})
             confirme = corps.get("confirme") is True
@@ -261,7 +262,7 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
 
 
 class ServeurMaison(ThreadingHTTPServer):
-    # Sous Windows, SO_REUSEADDR permettrait à un 2e Maison d'écouter le même port :
+    # Sous Windows, SO_REUSEADDR permettrait à un 2e Nestor d'écouter le même port :
     # on demande au contraire l'usage exclusif, pour qu'un 2e lancement échoue proprement.
     allow_reuse_address = False
 

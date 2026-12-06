@@ -8,9 +8,9 @@ import pytest
 
 import faux
 from faux import CONFIG, fabrique_appareil, fabrique_imprimante
-from maison.historique import JOURS_MINUTES, Historique
-from maison.maison import Maison
-from maison.serveur import creer_serveur
+from nestor.historique import JOURS_MINUTES, Historique
+from nestor.maison import Maison
+from nestor.serveur import creer_serveur
 
 T0 = 1_800_000_000 // 3600 * 3600        # un début d'heure
 

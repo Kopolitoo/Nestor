@@ -15,7 +15,7 @@ from .config import Config
 from .phrases import Comprehension, Intention
 from .texte import nom_couleur, normaliser, trouver_couleur
 
-log = logging.getLogger("maison")
+log = logging.getLogger("nestor")
 
 INTERVALLE_RELEVE = 15     # secondes entre deux relevés automatiques de l'état
 PAS_LUMINOSITE = 20        # « monte / baisse la lumière »
@@ -271,7 +271,7 @@ class Maison:
             return Resultat(False, "Valeur incorrecte.")
         except Exception:
             log.exception("%s %s : erreur imprévue", action, cible)
-            return Resultat(False, "Erreur imprévue, voir le journal de Maison.")
+            return Resultat(False, "Erreur imprévue, voir le journal de Nestor.")
 
     def comprendre(self, texte: str) -> dict:
         """Dit si la phrase est un ordre pour la maison, SANS rien exécuter (Vocea s'en sert

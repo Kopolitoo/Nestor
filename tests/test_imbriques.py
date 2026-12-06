@@ -2,8 +2,8 @@
 
 import faux
 from faux import fabrique_appareil, fabrique_imprimante
-from maison.config import depuis_dict
-from maison.maison import Maison
+from nestor.config import depuis_dict
+from nestor.maison import Maison
 
 CONFIG = depuis_dict({
     "appareils": [

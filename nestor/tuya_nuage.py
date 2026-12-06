@@ -1,12 +1,12 @@
 """Compte Tuya : lecture des appareils et de leurs clés locales, une fois, par QR code.
 
-Partagé par la page de réglages (Maison) et par outils\\recuperer_cles.py (fenêtre à part).
+Partagé par la page de réglages (Nestor) et par outils\\recuperer_cles.py (fenêtre à part).
 
 1. Le « code utilisateur » de l'application Tuya / Smart Life (Moi → ⚙ Paramètres → Compte et
    sécurité → Code utilisateur).
 2. Un QR code à scanner avec l'application, puis confirmer sur le téléphone.
 3. La liste des appareils et leurs clés locales est lue dans le nuage Tuya (seul moment où
-   Maison passe par Internet), puis chaque appareil est cherché sur le réseau local.
+   Nestor passe par Internet), puis chaque appareil est cherché sur le réseau local.
 
 Le jeton de connexion au nuage n'est pas enregistré : il ne sert qu'à cette lecture.
 """
@@ -227,7 +227,7 @@ def donnees_nuage(n: dict) -> dict:
 
 ENTETE = """\
 # Appareils de la maison — PERSONNEL : contient les clés locales, ne jamais publier.
-# Écrit par la page de réglages de Maison (http://127.0.0.1:8765/reglages) ou par
+# Écrit par la page de réglages de Nestor (http://127.0.0.1:8765/reglages) ou par
 # outils\\recuperer_cles.bat ; vos modifications de nom, alias, genre, pièce, protection et
 # avertissement sont gardées. Modèle commenté : appareils.exemple.yaml
 """

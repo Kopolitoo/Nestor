@@ -1,7 +1,7 @@
 import pytest
 
-from maison.appareils import AmpouleTuya, ErreurAppareil, PriseTuya
-from maison.config import ConfigAppareil
+from nestor.appareils import AmpouleTuya, ErreurAppareil, PriseTuya
+from nestor.config import ConfigAppareil
 
 
 @pytest.mark.parametrize("classe", [PriseTuya, AmpouleTuya])

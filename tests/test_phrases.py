@@ -1,7 +1,7 @@
 import pytest
 
-from maison.texte import nombre_en_lettres, trouver_pourcentage, normaliser
-from maison.phrases import Comprehension
+from nestor.texte import nombre_en_lettres, trouver_pourcentage, normaliser
+from nestor.phrases import Comprehension
 
 NOMS = {
     "lumiere": ["lumière", "lampe", "ampoule"],
@@ -23,7 +23,7 @@ def intention(phrase):
 @pytest.mark.parametrize("phrase, attendu", [
     ("Allume la lumière.", ("allumer", "lumiere", None)),
     ("allume la lumière", ("allumer", "lumiere", None)),
-    ("Maison, allume la lumière", ("allumer", "lumiere", None)),
+    ("Nestor, allume la lumière", ("allumer", "lumiere", None)),
     ("Éteins la lumière", ("eteindre", "lumiere", None)),
     ("éteint la lumière", ("eteindre", "lumiere", None)),
     ("Allume la télé", ("allumer", "television", None)),

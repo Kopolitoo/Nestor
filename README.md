@@ -1,12 +1,18 @@
-# Maison — la maison pilotée depuis Vocea et Prunel
+# Nestor — l'assistant local piloté par Vocea et Prunel
 
-Logiciel de domotique basique sur Windows, pilotable avec Prunel et Vocea : un petit service
-local (un « mini Home Assistant ») qui pilote les appareils de la maison.
-Vocea (la voix) et Prunel (le regard) lui envoient leurs ordres.
+Nestor est un petit service local sur Windows, piloté à la voix (Vocea) et au regard (Prunel,
+qui ouvre ses pages dans le navigateur). Il s'occupe aujourd'hui de la **domotique** (un « mini
+Home Assistant » : prises, ampoules, imprimantes 3D). Viendront ensuite les **notes et
+listes**, les **tâches**, l'**agenda**, et d'autres idées.
+
+**Local d'abord** : les données restent sur ce PC et tout marche sans Internet. Les services
+en ligne (Google Tasks, Google Agenda) ne seront que des copies facultatives.
+
+(Nestor s'appelait « Maison » jusqu'au 06/12/2026.)
 
 ```
 Vocea (voix)     ─┐
-Prunel (regard)  ─┼─►  Maison (http://127.0.0.1:8765)  ─►  prises et ampoule Tuya (réseau local)
+Prunel (regard)  ─┼─►  Nestor (http://127.0.0.1:8765)  ─►  prises et ampoule Tuya (réseau local)
                   ┘                                    └─►  imprimante K1 (état, lecture seule)
 ```
 
@@ -25,9 +31,10 @@ Prunel (regard)  ─┼─►  Maison (http://127.0.0.1:8765)  ─►  prises et
    sécurité → Code utilisateur), puis scanner le QR code avec l'application. Cela écrit
    `config\appareils.yaml`. À refaire si un appareil est réappairé (sa clé change alors).
 3. `lancer.bat` (en arrière-plan) ou `lancer_console.bat` (avec le journal à l'écran).
-   Journal : `logs\maison.log`.
+   Journal : `logs\nestor.log`.
 4. Démarrage avec Windows : `demarrage_windows.ps1` (déjà fait sur ce PC ; `-Retirer` pour
-   l'enlever). Il lance `demarrer_maison.pyw`, sans fenêtre. Une seule instance : une seconde
+   l'enlever). Il met un raccourci « Nestor » dans le dossier Démarrage de Windows, qui lance
+   `demarrer_nestor.pyw`, sans fenêtre. Une seule instance : une seconde
    s'arrête d'elle-même.
 
 ## Ce qu'il comprend (phrases de Vocea)
@@ -41,7 +48,8 @@ Prunel (regard)  ─┼─►  Maison (http://127.0.0.1:8765)  ─►  prises et
 | « est-ce que la télé est allumée » | état |
 | « où en est l'impression » | état de la K1 |
 
-Le mot-clé « maison » au début de la phrase est accepté et retiré. Un nom mal entendu est
+Le mot-clé « Nestor » au début de la phrase est accepté et retiré (dans Vocea, les commandes
+de l'assistant commencent toutes par « Nestor » : « Nestor, allume la lumière »). Un nom mal entendu est
 comparé de façon approchée (« télévisions » → télévision).
 
 ## Pages web
@@ -49,11 +57,11 @@ comparé de façon approchée (« télévisions » → télévision).
 Dans le navigateur, sur ce PC seulement. Rien n'est chargé d'ailleurs ; grands boutons pour
 le regard ; thème sombre.
 
-- http://127.0.0.1:8765/ : la page **Maison**, les mêmes fonctions que la page Maison de
-  Prunel. Les appareils, regroupés par pièce. Une prise est un interrupteur (bord vert =
+- http://127.0.0.1:8765/ : la page **Maison** (la domotique ; Prunel l'ouvre
+  dans le navigateur). Les appareils, regroupés par pièce. Une prise est un interrupteur (bord vert =
   allumée, watts dessous). Une ampoule ouvre sa page : Allumer / Éteindre, 5 luminosités,
   12 couleurs. Une imprimante donne son état (bord vert pendant une impression). Un appareil
-  qui ne répond pas, ou protégé (`interdit`), est grisé. Les questions de Maison s'affichent
+  qui ne répond pas, ou protégé (`interdit`), est grisé. Les questions de Nestor s'affichent
   avec « Oui » à gauche et « Non » à droite. Boutons vers la consommation et les réglages.
 - http://127.0.0.1:8765/reglages : la page des **réglages**, pour ne plus modifier le
   fichier à la main.
@@ -66,7 +74,7 @@ le regard ; thème sombre.
     Le bouton « Chercher les appareils qui ne répondent pas » retrouve, sans le nuage, un
     appareil rebranché dont l'adresse a changé (ou qui était débranché lors des clés).
 
-  Maison recharge la configuration aussitôt, sans redémarrer. Seuls les champs réglés sont
+  Nestor recharge la configuration aussitôt, sans redémarrer. Seuls les champs réglés sont
   changés : clés, points de données et vos ajouts sont gardés ; l'ancien fichier est copié
   dans `config\appareils.precedent.yaml`. Les clés ne sont jamais envoyées au navigateur.
   La protection de la prise « ordinateur » est **verrouillée** (`verrou: true`) : la page ne
@@ -103,7 +111,7 @@ Tuya.
 
 ## Adresses (pour Vocea et Prunel)
 
-Voir l'en-tête de `maison/serveur.py`. En bref :
+Voir l'en-tête de `nestor/serveur.py`. En bref :
 - `GET /etat` donne l'état de tous les appareils (relevé toutes les 15 s) ;
 - `POST /phrase` avec `{"texte": "…"}` exécute une phrase dite ;
 - `POST /comprendre` dit si une phrase est un ordre pour la maison, sans rien exécuter ;
@@ -112,13 +120,14 @@ Voir l'en-tête de `maison/serveur.py`. En bref :
 - `GET /historique` : la page de l'historique de consommation (voir plus bas) ;
 - `GET /` et `GET /reglages` : les pages web (voir plus haut).
 
-Chaque `POST` doit avoir l'en-tête `X-Maison: 1` (les pages de Maison l'ajoutent elles-mêmes ;
+Chaque `POST` doit avoir l'en-tête `X-Nestor: 1` (l'ancien `X-Maison: 1` reste accepté ; les
+pages de Nestor l'ajoutent elles-mêmes ;
 un en-tête `Origin` d'un autre site est refusé). Quand la réponse contient `confirmation`,
 il faut poser la question, puis renvoyer le même ordre avec `"confirme": true`.
 
 ## Historique de consommation
 
-À chaque relevé (toutes les 15 s), Maison enregistre la puissance des prises qui la mesurent,
+À chaque relevé (toutes les 15 s), Nestor enregistre la puissance des prises qui la mesurent,
 dans `donnees\historique.sqlite3` (personnel, hors de git) : moyenne et maximum par minute
 (gardés 31 jours) et par heure (gardés toujours, environ 1 Mo par prise et par an).
 
@@ -130,8 +139,8 @@ cacher. La page se met à jour seule toutes les 30 s quand elle montre « jusqu'
 `/historique?prise=télé` ne montre au départ que cette prise (un nom dit suffit ; une
 imprimante donne sa prise).
 
-On l'ouvre depuis Prunel (page Maison, bouton « Historique de consommation ») ou avec Vocea
-(commandes personnelles « historique de la consommation », « historique de la télé »,
+On l'ouvre depuis la page Maison (bouton de la consommation) ou avec Vocea (commandes
+personnelles « Nestor, historique de la consommation », « Nestor, historique de la télé »,
 action « lancer » vers cette adresse).
 
 ## Tests
@@ -150,15 +159,28 @@ Fait :
 3. ~~Vocea : commandes à partie variable et action « domotique » (son + vignette).~~
    Réponse dite à voix haute : plus tard, avec la synthèse vocale de Vocea.
 4. ~~Prunel : bouton « Maison » (colonne de raccourcis), page de grands boutons.~~
-5. ~~Démarrage avec Windows~~ (corrigé le 04/12/2026 : entrée « activée » de Windows 11).
+5. ~~Démarrage avec Windows~~ (raccourci « Nestor » dans le dossier Démarrage depuis le
+   06/12/2026 : l'ancienne entrée s'affichait « Program » et avait été désactivée).
 6. ~~Historique graphique de la consommation (page web, Prunel, Vocea).~~
 7. ~~Page web « Maison » (mêmes fonctions que la page Maison de Prunel).~~
+12. ~~Renommage : Maison devient Nestor ; mot-clé « Nestor » dans Vocea ; Prunel ouvre les
+    pages dans le navigateur.~~
 8. ~~Page web de réglages : compte Tuya, ajout des appareils, pièces, prise mère,
    protections, édition des appareils.~~ D'autres marques et protocoles un jour.
 
-À faire :
+À faire (assistant) :
+13. **Notes et listes** : fichiers Markdown dans `Documents\Nestor\Notes\<catégorie>\`
+    (courses, déménagement, idées et bugs par projet, 3D, électronique…), catégories ajoutées
+    à volonté ; page web pour les gérer au regard.
+14. **Vocea** : dicter une note (« Nestor, courses : du lait », « Nestor, bug Prunel : … »).
+15. **Partage** d'une liste par WhatsApp (lien qui ouvre WhatsApp avec la liste écrite).
+16. **Tâches et rappels** synchronisés avec Google Tasks (visibles dans Google Agenda),
+    facultatif.
+17. **Agenda** local, synchronisé dans les deux sens avec Google Agenda, facultatif.
+
+À faire (domotique) :
 9. **Mode musique des ampoules** (couleur et intensité qui suivent la musique). Les ampoules
-   n'ont pas de micro : c'est l'application qui écoute et leur envoie les couleurs. Maison le
+   n'ont pas de micro : c'est l'application qui écoute et leur envoie les couleurs. Nestor le
    ferait à partir du son joué par l'ordinateur (capture « loopback » de Windows) ; il faut
    une bibliothèque de capture audio (nouvelle dépendance, à décider).
 10. Caméra de la K1. Automatismes (couper la prise 3D quand l'impression est finie et la buse

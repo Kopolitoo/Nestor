@@ -8,8 +8,8 @@ La base est un fichier SQLite (module standard, aucune dépendance) dans donnees
 git : c'est la vie de la maison, personnelle.
 
 La moyenne est mise à jour à chaque relevé (« moyenne courante ») : rien n'est gardé en
-mémoire, un redémarrage de Maison ne perd rien. L'énergie d'une période est la somme des
-moyennes × la durée de chaque tranche (une tranche sans relevé, Maison arrêté, ne compte pas).
+mémoire, un redémarrage de Nestor ne perd rien. L'énergie d'une période est la somme des
+moyennes × la durée de chaque tranche (une tranche sans relevé, Nestor arrêté, ne compte pas).
 """
 
 from __future__ import annotations

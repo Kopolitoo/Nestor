@@ -15,7 +15,7 @@ import time
 from .config import ConfigAppareil
 from .texte import slug
 
-log = logging.getLogger("maison.appareils")
+log = logging.getLogger("nestor.appareils")
 
 DELAI_CONNEXION = 3      # secondes
 ESSAIS_CONNEXION = 2

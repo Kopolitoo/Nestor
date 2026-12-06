@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 from .texte import chercher_couleur, normaliser, trouver_pourcentage
 
-MOT_CLE = "maison"
+MOT_CLE = "nestor"
 
 # Mots qui ne disent rien de l'appareil visé.
 _MOTS_VIDES = {
@@ -137,7 +137,7 @@ class Comprehension:
         cible_lum = cible or self.ampoule
         couleur = chercher_couleur(t)
         if couleur and not eteindre:
-            # Le nom dit (« jaune », « blanc chaud ») : Maison le traduit et le répète.
+            # Le nom dit (« jaune », « blanc chaud ») : Nestor le traduit et le répète.
             return Intention("couleur", cible_lum, couleur[2])
         if not eteindre:
             if _contient(t, _MAX):

@@ -5,7 +5,7 @@
 - Ce qui part vers le navigateur est choisi champ par champ (`_public`) : jamais de clé
   locale ni d'identifiant d'appareil.
 - Avant chaque écriture, l'ancien fichier est copié dans appareils.precedent.yaml ; puis
-  Maison recharge la configuration sans redémarrer.
+  Nestor recharge la configuration sans redémarrer.
 - La protection « interdit » de la prise de l'ordinateur est verrouillée : la page ne peut
   pas la retirer (seulement le fichier, à la main). Retirer « interdit » d'un autre appareil
   demande une confirmation.
@@ -27,7 +27,7 @@ from . import config, tuya_nuage
 from .config import PROTECTIONS, SEUIL_W_DEFAUT
 from .texte import normaliser, slug
 
-log = logging.getLogger("maison.reglages")
+log = logging.getLogger("nestor.reglages")
 
 NOMS_ORDINATEUR = {"ordinateur", "ordi", "pc"}
 TAILLE_NOM = 40
@@ -101,7 +101,7 @@ class Reglages:
         self._rechercher = rechercher
         self._image_qr = image_qr
         self.tuya = {"etape": "", "qr": "", "journal": [], "trouves": []}
-        self._nuage: list[dict] = []          # avec les clés : ne quitte jamais Maison
+        self._nuage: list[dict] = []          # avec les clés : ne quitte jamais Nestor
         self._annule = threading.Event()
         self._fil = None
 
@@ -415,7 +415,7 @@ class Reglages:
                                         for i, n in enumerate(nuage)]
                 self.tuya["etape"] = "fini"
             nouveaux = sum(1 for t in self.tuya["trouves"] if not t["deja"])
-            self._journal(f"Terminé : {mis_a_jour} déjà dans Maison (clés et adresses mises "
+            self._journal(f"Terminé : {mis_a_jour} déjà dans Nestor (clés et adresses mises "
                           f"à jour), {nouveaux} à ajouter.")
         except Exception as e:
             log.warning("Compte Tuya : %s", e)

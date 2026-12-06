@@ -1,4 +1,4 @@
-"""Lancer le service : python -m maison [--console] [--port N]"""
+"""Lancer le service : python -m nestor [--console] [--port N]"""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from .serveur import creer_serveur
 def preparer_journal(console: bool) -> None:
     dossier = config.RACINE / "logs"
     dossier.mkdir(exist_ok=True)
-    gestionnaires = [RotatingFileHandler(dossier / "maison.log", maxBytes=1_000_000,
+    gestionnaires = [RotatingFileHandler(dossier / "nestor.log", maxBytes=1_000_000,
                                          backupCount=3, encoding="utf-8")]
     if console:
         gestionnaires.append(logging.StreamHandler(sys.stdout))
@@ -28,13 +28,13 @@ def preparer_journal(console: bool) -> None:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog="maison", description="Service local de la maison")
+    parser = argparse.ArgumentParser(prog="nestor", description="Nestor, l'assistant local (domotique, notes…)")
     parser.add_argument("--console", action="store_true", help="journal visible à l'écran")
     parser.add_argument("--port", type=int, default=None)
     args = parser.parse_args(argv)
 
     preparer_journal(args.console)
-    log = logging.getLogger("maison")
+    log = logging.getLogger("nestor")
     cfg = config.charger()
     port = args.port or cfg.port
     if not cfg.appareils and not cfg.imprimantes:
@@ -46,11 +46,11 @@ def main(argv=None) -> int:
     try:
         serveur = creer_serveur(maison, port, reglages=Reglages(maison, config.FICHIER))
     except OSError:
-        # Port déjà pris : Maison tourne sans doute déjà (une seule instance).
-        log.warning("Le port %s est déjà utilisé : Maison tourne sans doute déjà.", port)
+        # Port déjà pris : Nestor tourne sans doute déjà (une seule instance).
+        log.warning("Le port %s est déjà utilisé : Nestor tourne sans doute déjà.", port)
         return 1
 
-    log.info("Maison %s démarre sur http://127.0.0.1:%s (%d appareils, %d imprimantes)",
+    log.info("Nestor %s démarre sur http://127.0.0.1:%s (%d appareils, %d imprimantes)",
              __version__, port, len(maison.appareils), len(maison.imprimantes))
     maison.demarrer_releves()
     try:
@@ -61,7 +61,7 @@ def main(argv=None) -> int:
         maison.arreter()
         serveur.server_close()
         historique.fermer()
-        log.info("Maison arrêté")
+        log.info("Nestor arrêté")
     return 0
 
 

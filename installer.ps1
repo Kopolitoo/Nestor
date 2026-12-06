@@ -1,4 +1,4 @@
-# Installe Python 3.12 (dans .python) et les bibliothèques de Maison (dans .venv).
+# Installe Python 3.12 (dans .python) et les bibliothèques de Nestor (dans .venv).
 Set-Location $PSScriptRoot
 
 if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {

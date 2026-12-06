@@ -1,6 +1,6 @@
 import faux
 from faux import CONFIG, fabrique_appareil, fabrique_imprimante
-from maison.maison import Maison
+from nestor.maison import Maison
 
 
 def nouvelle_maison():

@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Maison — réglages</title>
+<title>Nestor — réglages</title>
 <style>
-  /* Page servie par Maison (127.0.0.1) : rien d'extérieur. Grandes cibles pour le regard.
+  /* Page servie par Nestor (127.0.0.1) : rien d'extérieur. Grandes cibles pour le regard.
      Les clés des appareils ne viennent jamais jusqu'ici. */
   :root {
     color-scheme: dark;
@@ -172,7 +172,7 @@
   <section id="vue-tuya" class="deux" hidden>
    <div>
     <p class="aide">Pour ajouter des prises ou des ampoules Tuya, ou après avoir réappairé un appareil
-      (sa clé change alors). Une seule fois, Maison lit la liste des appareils et leurs clés dans
+      (sa clé change alors). Une seule fois, Nestor lit la liste des appareils et leurs clés dans
       le nuage Tuya ; ensuite tout se fait sur le réseau de la maison.</p>
     <p class="aide">1. Dans l'application Tuya (ou Smart Life) : Moi → ⚙ Paramètres → Compte et
       sécurité → Code utilisateur.<br>2. Tapez ou dictez ce code ci-dessous, puis « Afficher le QR
@@ -220,7 +220,7 @@ const PROTECTIONS = {
   aucune: ["Aucune", "On l'éteint sans question."],
   si_consomme: ["Si elle consomme", "Question Oui / Non avant d'éteindre, seulement si elle consomme plus que le seuil (ou si on ne sait pas)."],
   confirmer: ["Toujours demander", "Question Oui / Non à chaque fois avant d'éteindre."],
-  interdit: ["Interdit d'éteindre", "Maison refuse toujours de l'éteindre (ni la voix, ni les boutons)."],
+  interdit: ["Interdit d'éteindre", "Nestor refuse toujours de l'éteindre (ni la voix, ni les boutons)."],
 };
 const DELAI_OUI_FORT_MS = 2500;
 
@@ -242,7 +242,7 @@ async function lire(url) {
 }
 async function envoyer(url, corps) {
   const r = await fetch(url, { method: "POST", cache: "no-store",
-    headers: { "Content-Type": "application/json", "X-Maison": "1" },
+    headers: { "Content-Type": "application/json", "X-Nestor": "1" },
     body: JSON.stringify(corps || {}) });
   return r.json();
 }
@@ -262,7 +262,7 @@ async function charger() {
     etat.cfg = cfg;
     etat.direct = direct.ok ? direct : null;
   } catch (e) {
-    message("Maison ne répond pas : " + e.message, false);
+    message("Nestor ne répond pas : " + e.message, false);
   }
 }
 async function releverDirect() {
@@ -434,7 +434,7 @@ async function enregistrer(confirme) {
   $("enregistrer").disabled = true;
   let r;
   try { r = await envoyer("/reglages/appareil", corps); }
-  catch (e) { r = { ok: false, reponse: "Maison ne répond pas." }; }
+  catch (e) { r = { ok: false, reponse: "Nestor ne répond pas." }; }
   $("enregistrer").disabled = false;
   if (r.confirmation && !confirme) {
     demander(r.confirmation, () => enregistrer(true), r.forte);
@@ -517,7 +517,7 @@ async function ordre(action, valeur, confirme) {
   try {
     r = await envoyer(`/appareils/${encodeURIComponent(o.ref)}/${action}`,
                       { ...(valeur === undefined ? {} : { valeur }), confirme: confirme === true });
-  } catch (e) { r = { ok: false, reponse: "Maison ne répond pas." }; }
+  } catch (e) { r = { ok: false, reponse: "Nestor ne répond pas." }; }
   if (r.confirmation && !confirme) { demander(r.confirmation, () => ordre(action, valeur, true)); return; }
   if (r.etat && etat.direct) {
     const a = etat.direct.appareils.find((x) => x.slug === r.etat.slug);
@@ -572,7 +572,7 @@ $("nouvelle-piece").onkeydown = (e) => { if (e.key === "Enter") $("creer-piece")
 async function actionPiece(corps) {
   let r;
   try { r = await envoyer("/reglages/pieces", corps); }
-  catch (e) { r = { ok: false, reponse: "Maison ne répond pas." }; }
+  catch (e) { r = { ok: false, reponse: "Nestor ne répond pas." }; }
   message(r.reponse, r.ok);
   if (r.ok) { await charger(); dessinerPieces(); }
   return r.ok;
@@ -612,13 +612,13 @@ function dessinerTuya() {
     det.textContent = `${t.produit} · ${t.ip || "pas trouvé sur le réseau"}`;
     l.append(n, det);
     if (t.deja) {
-      const s = document.createElement("span"); s.className = "detail"; s.textContent = "✔ Dans Maison";
+      const s = document.createElement("span"); s.className = "detail"; s.textContent = "✔ Dans Nestor";
       l.append(s);
     } else {
       l.append(bouton("＋ Ajouter", async () => {
         let r;
         try { r = await envoyer("/reglages/tuya/ajouter", { ref: t.ref }); }
-        catch (e) { r = { ok: false, reponse: "Maison ne répond pas." }; }
+        catch (e) { r = { ok: false, reponse: "Nestor ne répond pas." }; }
         message(r.ok ? r.reponse + " Vous pouvez le renommer dans « Appareils »." : r.reponse, r.ok);
         await charger();
         await suivreTuya();
@@ -630,14 +630,14 @@ function dessinerTuya() {
 $("afficher-qr").onclick = async () => {
   let r;
   try { r = await envoyer("/reglages/tuya/qr", { code: $("code").value }); }
-  catch (e) { r = { ok: false, reponse: "Maison ne répond pas." }; }
+  catch (e) { r = { ok: false, reponse: "Nestor ne répond pas." }; }
   message(r.ok ? "" : r.reponse, r.ok);
   suivreTuya();
 };
 $("chercher-absents").onclick = async () => {
   let r;
   try { r = await envoyer("/reglages/chercher"); }
-  catch (e) { r = { ok: false, reponse: "Maison ne répond pas." }; }
+  catch (e) { r = { ok: false, reponse: "Nestor ne répond pas." }; }
   message(r.reponse, r.ok);
   suivreTuya();
 };

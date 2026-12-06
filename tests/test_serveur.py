@@ -6,8 +6,8 @@ import pytest
 
 import faux
 from faux import CONFIG, fabrique_appareil, fabrique_imprimante
-from maison.maison import Maison
-from maison.serveur import creer_serveur
+from nestor.maison import Maison
+from nestor.serveur import creer_serveur
 
 
 @pytest.fixture
@@ -24,7 +24,7 @@ def serveur():
 
 def appel(port, methode, chemin, corps=None, entetes=None):
     c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
-    h = {"X-Maison": "1", "Content-Type": "application/json"}
+    h = {"X-Nestor": "1", "Content-Type": "application/json"}
     h.update(entetes or {})
     c.request(methode, chemin, body=json.dumps(corps) if corps is not None else None, headers=h)
     r = c.getresponse()
@@ -94,3 +94,23 @@ def test_inconnus(serveur):
     _, port = serveur
     assert appel(port, "POST", "/appareils/frigo/allumer", {})[0] == 404
     assert appel(port, "GET", "/nulle-part")[0] == 404
+
+
+def test_ancien_entete_x_maison_accepte(serveur):
+    # Vocea et Prunel envoyaient « X-Maison: 1 » avant le renommage en Nestor.
+    _, port = serveur
+    code, r = appel(port, "POST", "/phrase", {"texte": "allume la télé"},
+                    {"X-Nestor": "", "X-Maison": "1"})
+    assert code == 200 and r["ok"]
+
+
+def test_sans_entete_refuse(serveur):
+    _, port = serveur
+    code, _ = appel(port, "POST", "/phrase", {"texte": "allume la télé"}, {"X-Nestor": ""})
+    assert code == 403
+
+
+def test_mot_cle_nestor_retire(serveur):
+    _, port = serveur
+    code, r = appel(port, "POST", "/phrase", {"texte": "Nestor, allume la télé"})
+    assert code == 200 and r["reponse"] == "Télévision allumée."

@@ -9,11 +9,11 @@ import pytest
 import yaml
 
 from faux import fabrique_appareil, fabrique_imprimante
-from maison import config
-from maison.historique import Historique
-from maison.maison import Maison
-from maison.reglages import Reglages
-from maison.serveur import creer_serveur
+from nestor import config
+from nestor.historique import Historique
+from nestor.maison import Maison
+from nestor.reglages import Reglages
+from nestor.serveur import creer_serveur
 
 CLE = "CLESECRETE0123456"
 ID = "IDSECRETAPPAREIL01"
@@ -91,7 +91,7 @@ def serveur(maison_reglages):
 
 def appel(port, methode, chemin, corps=None, entetes=None):
     c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
-    h = {"X-Maison": "1", "Content-Type": "application/json"}
+    h = {"X-Nestor": "1", "Content-Type": "application/json"}
     h.update(entetes or {})
     c.request(methode, chemin, body=json.dumps(corps) if corps is not None else None, headers=h)
     rep = c.getresponse()
@@ -146,7 +146,7 @@ def test_securite_des_post(serveur):
     m, r, fichier, port = serveur
     avant = fichier.read_text(encoding="utf-8")
     corps = {"categorie": "appareil", "ref": "television", "nom": "écran"}
-    code, _, _ = appel(port, "POST", "/reglages/appareil", corps, {"X-Maison": "0"})
+    code, _, _ = appel(port, "POST", "/reglages/appareil", corps, {"X-Nestor": "0"})
     assert code == 403
     code, _, _ = appel(port, "POST", "/reglages/appareil", corps,
                        {"Origin": "http://mechant.example"})
@@ -205,7 +205,7 @@ def test_nom_deja_pris_refuse(maison_reglages):
 
 
 def _refus(r, corps):
-    from maison.reglages import RefusReglage
+    from nestor.reglages import RefusReglage
     try:
         r.modifier(corps)
     except RefusReglage as e:
@@ -357,7 +357,7 @@ def test_reglages_desactives_sans_objet(tmp_path):
 
 
 def test_image_du_qr_code():
-    from maison.reglages import _png_qr
+    from nestor.reglages import _png_qr
     image = _png_qr("tuyaSmart--qrLogin?token=xyz")
     assert image.startswith("data:image/png;base64,") and len(image) > 500
 

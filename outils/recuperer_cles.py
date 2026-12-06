@@ -3,7 +3,7 @@
 1. Vous tapez (ou dictez) votre « code utilisateur » Smart Life.
 2. Un QR code s'affiche : le scanner avec l'application Smart Life, puis confirmer.
 3. L'outil lit la liste des appareils et leurs clés locales dans le nuage Tuya (seul moment où
-   Maison passe par Internet), cherche chaque appareil sur le réseau local, puis écrit
+   Nestor passe par Internet), cherche chaque appareil sur le réseau local, puis écrit
    config/appareils.yaml. Vos modifications de ce fichier (noms, alias, protections) sont gardées.
 
 Le jeton de connexion au nuage n'est pas enregistré : il ne sert qu'à cette lecture.
@@ -24,10 +24,10 @@ sys.path.insert(0, str(RACINE))
 
 import yaml  # noqa: E402
 
-from maison.config import FICHIER  # noqa: E402
-from maison.texte import normaliser  # noqa: E402
+from nestor.config import FICHIER  # noqa: E402
+from nestor.texte import normaliser  # noqa: E402
 
-from maison.tuya_nuage import (  # noqa: E402
+from nestor.tuya_nuage import (  # noqa: E402
     ENTETE, donnees_nuage, ips_tuya, lire_nuage, localiser, nouvelle_entree)
 
 POLICE = ("Segoe UI", 18)
@@ -72,7 +72,7 @@ def ecrire(donnees: dict) -> None:
 class Fenetre:
     def __init__(self, code_initial: str = ""):
         self.racine = tk.Tk()
-        self.racine.title("Maison — récupérer les clés des appareils")
+        self.racine.title("Nestor — récupérer les clés des appareils")
         self.racine.configure(bg="black")
         self.racine.attributes("-topmost", True)
         self.racine.geometry("1100x950")

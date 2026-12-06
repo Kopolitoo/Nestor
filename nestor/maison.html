@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Maison</title>
+<title>Nestor — Maison</title>
 <style>
-  /* Page servie par Maison (127.0.0.1) : rien d'extérieur. Grandes cibles pour le regard.
+  /* Page servie par Nestor (127.0.0.1) : rien d'extérieur. Grandes cibles pour le regard.
      Mêmes fonctions que la page Maison de Prunel. */
   :root {
     color-scheme: dark;
@@ -97,7 +97,7 @@
 
 <script>
 "use strict";
-// Les couleurs proposées : noms compris par Maison (texte.py), mêmes teintes que Prunel.
+// Les couleurs proposées : noms compris par Nestor (texte.py), mêmes teintes que Prunel.
 const COULEURS = [
   ["blanc chaud", "#ffd8a0"], ["blanc", "#fff4e6"], ["blanc froid", "#ddeeff"],
   ["jaune", "#ffd200"], ["orange", "#ff6e00"], ["rouge", "#ff0000"], ["rose", "#ff3c96"],
@@ -125,9 +125,9 @@ async function lire(url) {
   return r.json();
 }
 async function envoyer(url, corps) {
-  // L'en-tête X-Maison prouve que la demande vient d'une page de Maison (même origine).
+  // L'en-tête X-Nestor prouve que la demande vient d'une page de Nestor (même origine).
   const r = await fetch(url, { method: "POST", cache: "no-store",
-    headers: { "Content-Type": "application/json", "X-Maison": "1" },
+    headers: { "Content-Type": "application/json", "X-Nestor": "1" },
     body: JSON.stringify(corps || {}) });
   return r.json();
 }
@@ -138,9 +138,9 @@ async function relever() {
     const d = await lire("/etat");
     if (!d.ok) throw new Error(d.reponse);
     etat.donnees = d;
-    if ($("message").textContent.startsWith("Maison ne répond pas")) message("");
+    if ($("message").textContent.startsWith("Nestor ne répond pas")) message("");
   } catch (e) {
-    message("Maison ne répond pas.", false);
+    message("Nestor ne répond pas.", false);
     return;
   }
   dessiner();
@@ -272,7 +272,7 @@ async function ordre(o, confirme) {
   try {
     r = await envoyer(o.url, { ...o.corps, confirme: confirme === true });
   } catch (e) {
-    r = { ok: false, reponse: "Maison ne répond pas." };
+    r = { ok: false, reponse: "Nestor ne répond pas." };
   }
   etat.enCours.delete(o.slug);
   if (r.etat && r.etat.type !== "imprimante") fusionner(r.etat);

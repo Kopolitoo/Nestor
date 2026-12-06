@@ -1,8 +1,8 @@
 """Faux appareils pour les tests : aucun réseau, aucune clé."""
 
-from maison.appareils import AmpouleTuya, ErreurAppareil, PriseTuya
-from maison.config import ConfigAppareil, ConfigImprimante, depuis_dict
-from maison.imprimantes import ImprimanteCreality, ImprimanteSansReseau
+from nestor.appareils import AmpouleTuya, ErreurAppareil, PriseTuya
+from nestor.config import ConfigAppareil, ConfigImprimante, depuis_dict
+from nestor.imprimantes import ImprimanteCreality, ImprimanteSansReseau
 
 
 class FaussePrise(PriseTuya):
