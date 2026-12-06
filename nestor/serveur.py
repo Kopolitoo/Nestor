@@ -32,7 +32,9 @@ Adresses (réponses en JSON) :
   GET  /notes/liste?chemin=<chemin>   -> une liste et ses éléments {ligne, texte, fait}
   POST /notes/ajouter {chemin, texte}, /notes/cocher {chemin, ligne, texte, fait},
        /notes/supprimer {chemin, ligne, texte}, /notes/vider {chemin} (retire les cochés),
-       /notes/creer {nom, groupe}
+       /notes/creer {nom, groupe}, /notes/trier {chemin, ordre: "faits_en_bas"},
+       /notes/renommer {chemin, nom, groupe} (renommer et/ou changer de groupe),
+       /notes/renommer-groupe {groupe, nom}
   POST /reglages/tuya/qr {code}, /reglages/tuya/annuler, /reglages/tuya/ajouter {ref}
   POST /reglages/chercher             -> cherche sur le réseau local (sans le nuage) les
                                          appareils qui ne répondent pas ; suivi : /reglages/tuya
@@ -223,6 +225,17 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                 if p == ["notes", "creer"]:
                     r = carnet.creer_liste(corps.get("nom"), corps.get("groupe") or "")
                     return self._json(200, {"ok": True, "reponse": f"Liste « {r['nom']} » créée.",
+                                            **r})
+                if p == ["notes", "trier"]:
+                    n = carnet.trier(chemin, str(corps.get("ordre") or "faits_en_bas"))
+                    return self._json(200, {"ok": True, "nombre": n, "reponse":
+                                            "Terminés rangés en bas." if n else "Déjà en ordre."})
+                if p == ["notes", "renommer"]:
+                    r = carnet.renommer_liste(chemin, corps.get("nom"), corps.get("groupe") or "")
+                    return self._json(200, {"ok": True, "reponse": "Liste modifiée.", **r})
+                if p == ["notes", "renommer-groupe"]:
+                    r = carnet.renommer_groupe(str(corps.get("groupe") or ""), corps.get("nom"))
+                    return self._json(200, {"ok": True, "reponse": f"Groupe « {r['groupe']} ».",
                                             **r})
             except RefusNote as e:
                 return self._json(200, {"ok": False, "reponse": str(e)})

@@ -64,12 +64,17 @@ le regard ; thème sombre.
   qui ne répond pas, ou protégé (`interdit`), est grisé. Les questions de Nestor s'affichent
   avec « Oui » à gauche et « Non » à droite. Boutons vers la consommation et les réglages.
 - http://127.0.0.1:8765/notes : la page des **notes et listes** (bouton « Notes » de la page
-  Maison). À gauche les listes, regroupées ; à droite la liste ouverte. Regarder un élément le
-  coche ou le décoche (il reste à sa place : rien ne bouge sous le regard). Ajouter : écrire
-  ou dicter dans le champ, puis « Ajouter ». « Effacer les cochés » demande Oui / Non.
-  « Nouvelle liste » : un nom, puis un groupe (aucun, existant, ou nouveau). Plus de 12
-  éléments : flèches de page. La page relit les listes toutes les 5 s (une note ajoutée à la
-  voix, ou un fichier modifié à la main, apparaît seule). `/notes#Courses` ouvre une liste.
+  Maison). Page **dense** (beaucoup de contenu sur un écran 4K, Prunel est précis) ; taille du
+  texte réglable avec **A− / A+** (gardée sur ce PC). À gauche les listes, regroupées ; à
+  droite la liste ouverte. Regarder un élément le coche ou le décoche (il reste à sa place :
+  rien ne bouge sous le regard). Ajouter : écrire ou dicter dans le champ, puis « Ajouter » ;
+  **« ¶ Note longue »** passe à une note sur plusieurs lignes (la première ligne sert de titre,
+  en gras). **« ⇅ Terminés en bas »** range les éléments cochés en bas. « Effacer les cochés »
+  demande Oui / Non. **« ✎ Renommer / déplacer »** change le nom de la liste et/ou son groupe ;
+  le **✎** à côté d'un groupe le renomme. « Nouvelle liste » : un nom, puis un groupe (aucun,
+  existant, ou nouveau). Une longue liste défile (molette, ou gros boutons ▲ Remonter /
+  ▼ Descendre). La page relit les listes toutes les 5 s (une note ajoutée à la voix, ou un
+  fichier modifié à la main, apparaît seule). `/notes#Courses` ouvre une liste.
 - http://127.0.0.1:8765/reglages : la page des **réglages**, pour ne plus modifier le
   fichier à la main.
   - **Appareils** : nom, autres noms (alias), genre, pièce, prise mère (`alimente_par`),
@@ -143,7 +148,8 @@ Documents\Nestor\Notes\Courses.md
 Documents\Nestor\Notes\Projets\Vocea.md      un sous-dossier = un groupe de listes
 ```
 
-Un élément est une ligne `- [ ] texte` (à faire) ou `- [x] texte` (fait). Le reste du fichier
+Un élément est une ligne `- [ ] texte` (à faire) ou `- [x] texte` (fait). Une note longue
+continue sur les lignes suivantes, décalées de deux espaces. Le reste du fichier
 (titre, paragraphes) est gardé tel quel : on peut ouvrir les fichiers avec n'importe quel
 éditeur, et Claude peut les lire. Rien n'est gardé en mémoire : chaque demande relit le
 fichier. Un ordre désigne un élément par sa ligne ET son texte : si le fichier a changé
@@ -155,7 +161,9 @@ La première fois, Nestor crée les listes de départ : Courses, Déménagement,
 
 Adresses : `GET /notes/listes`, `GET /notes/liste?chemin=Projets/Vocea`,
 `POST /notes/ajouter {chemin, texte}`, `/notes/cocher {chemin, ligne, texte, fait}`,
-`/notes/supprimer {chemin, ligne, texte}`, `/notes/vider {chemin}`, `/notes/creer {nom, groupe}`.
+`/notes/supprimer {chemin, ligne, texte}`, `/notes/vider {chemin}`, `/notes/creer {nom, groupe}`,
+`/notes/trier {chemin, ordre: "faits_en_bas"}`, `/notes/renommer {chemin, nom, groupe}`,
+`/notes/renommer-groupe {groupe, nom}`.
 
 ## Historique de consommation
 
@@ -198,15 +206,30 @@ Fait :
 12. ~~Renommage : Maison devient Nestor ; mot-clé « Nestor » dans Vocea ; Prunel ouvre les
     pages dans le navigateur.~~
 13. ~~Notes et listes : fichiers Markdown dans `Documents\Nestor\Notes`, groupes, page web.~~
+    ~~Page dense (A− / A+), terminés en bas, renommer / déplacer une liste, renommer un
+    groupe, notes sur plusieurs lignes.~~
 8. ~~Page web de réglages : compte Tuya, ajout des appareils, pièces, prise mère,
    protections, édition des appareils.~~ D'autres marques et protocoles un jour.
 
 À faire (assistant) :
-14. **Vocea** : dicter une note (« Nestor, courses : du lait », « Nestor, bug Prunel : … »).
+14. **Vocea** : commandes des notes, avec une partie « texte libre » dans Vocea et des
+    questions de suivi (Nestor pose la question, la phrase suivante est la réponse) :
+    - « Nestor, crée une liste appelée … » ; ou « Nestor, crée une liste » → « Comment
+      l'appeler ? » ;
+    - « Nestor, ajoute du pain à la liste des courses » (« ajoute … à … ») ;
+    - « Nestor, montre la liste des courses » (ouvre la page sur cette liste) ;
+    - « Nestor, ajoute une tâche » → « Comment la nommer ? » → « Quand voulez-vous un
+      rappel ? » (le rappel attend l'étape 16).
 15. **Partage** d'une liste par WhatsApp (lien qui ouvre WhatsApp avec la liste écrite).
 16. **Tâches et rappels** synchronisés avec Google Tasks (visibles dans Google Agenda),
     facultatif.
 17. **Agenda** local, synchronisé dans les deux sens avec Google Agenda, facultatif.
+18. Tri des tâches **par date** ou **par priorité** (après l'étape 16, quand les tâches
+    auront une date et une priorité).
+19. **Google Keep** : synchroniser les listes, si possible. L'API officielle de Keep semble
+    réservée aux comptes Google Workspace (entreprise, école), pas aux comptes Gmail
+    personnels : à vérifier avant de commencer. Sinon : Google Tasks (étape 16) pour les
+    listes de tâches.
 
 À faire (domotique) :
 9. **Mode musique des ampoules** (couleur et intensité qui suivent la musique). Les ampoules

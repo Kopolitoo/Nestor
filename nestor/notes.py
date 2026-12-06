@@ -4,7 +4,14 @@
     Documents\\Nestor\\Notes\\Projets\\Vocea.md      (un sous-dossier = un groupe de listes)
 
 Une liste est un fichier .md ; ses éléments sont les lignes « - [ ] texte » (à faire) et
-« - [x] texte » (fait). Tout le reste du fichier (titre, paragraphes, lignes ajoutées à la
+« - [x] texte » (fait). Une note sur plusieurs lignes continue sur les lignes suivantes,
+décalées de deux espaces (comme dans tout fichier Markdown) :
+
+    - [ ] Idée pour Prunel
+      Un clic long pourrait ouvrir le menu,
+      à essayer avec le délai doublé.
+
+Tout le reste du fichier (titre, paragraphes, lignes ajoutées à la
 main) est gardé tel quel : on peut ouvrir et modifier les fichiers avec n'importe quel éditeur,
 et Claude peut les lire. Rien n'est gardé en mémoire : chaque demande relit le fichier.
 
@@ -29,8 +36,9 @@ log = logging.getLogger("nestor.notes")
 
 EXTENSION = ".md"
 LONGUEUR_NOM_MAX = 60
-LONGUEUR_TEXTE_MAX = 500
+LONGUEUR_TEXTE_MAX = 4000
 _ELEMENT = re.compile(r"^(\s*)[-*+] \[( |x|X)\] ?(.*)$")
+_SUITE = re.compile(r"^(?: {2,}|\t)(\S.*)$")      # ligne suivante d'une note longue
 _INTERDITS_NOM = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
 # Listes créées la première fois (dossier de notes absent) : celles dont l'utilisateur a parlé.
@@ -75,8 +83,9 @@ def dossier_par_defaut() -> Path:
 @dataclass
 class Element:
     ligne: int          # numéro de ligne dans le fichier (0 = première)
-    texte: str
+    texte: str          # plusieurs lignes séparées par « \n » pour une note longue
     fait: bool
+    fin: int = -1       # dernière ligne de la note (= ligne pour une note d'une ligne)
 
     def en_dict(self) -> dict:
         return {"ligne": self.ligne, "texte": self.texte, "fait": self.fait}
@@ -93,7 +102,10 @@ def _nettoyer_nom(nom: str) -> str:
 
 
 def _nettoyer_texte(texte: str) -> str:
-    texte = re.sub(r"\s+", " ", str(texte or "")).strip()
+    """Espaces simplifiés ; une note longue garde ses lignes (les lignes vides sont ôtées)."""
+    lignes = str(texte or "").replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    lignes = [l for l in (re.sub(r"[ \t\u00a0]+", " ", l).strip() for l in lignes) if l]
+    texte = "\n".join(lignes)
     if not texte:
         raise RefusNote("La note est vide.")
     if len(texte) > LONGUEUR_TEXTE_MAX:
@@ -145,11 +157,30 @@ class Carnet:
     @staticmethod
     def _elements(lignes: list[str]) -> list[Element]:
         elements = []
-        for i, l in enumerate(lignes):
-            m = _ELEMENT.match(l)
-            if m and m.group(3).strip():
-                elements.append(Element(i, m.group(3).strip(), m.group(2) != " "))
+        i = 0
+        while i < len(lignes):
+            m = _ELEMENT.match(lignes[i])
+            if not (m and m.group(3).strip()):
+                i += 1
+                continue
+            morceaux = [m.group(3).strip()]
+            j = i + 1
+            while j < len(lignes) and not _ELEMENT.match(lignes[j]):
+                suite = _SUITE.match(lignes[j])
+                if not suite:
+                    break
+                morceaux.append(suite.group(1).strip())
+                j += 1
+            elements.append(Element(i, "\n".join(morceaux), m.group(2) != " ", j - 1))
+            i = j
         return elements
+
+    @staticmethod
+    def _bloc(texte: str, fait: bool, retrait: str = "") -> list[str]:
+        """Les lignes du fichier pour une note (la suite décalée de deux espaces)."""
+        premiere, *suite = texte.split("\n")
+        return ([f"{retrait}- [{'x' if fait else ' '}] {premiere}"]
+                + [f"{retrait}  {l}" for l in suite])
 
     # ------------------------------------------------------------ lecture
     def listes(self) -> list[dict]:
@@ -225,13 +256,13 @@ class Carnet:
             elements = self._elements(lignes)
             # Après le dernier élément ; sinon à la fin (en ôtant les lignes vides de la fin).
             if elements:
-                position = elements[-1].ligne + 1
+                position = elements[-1].fin + 1
             else:
                 while lignes and not lignes[-1].strip():
                     lignes.pop()
                 lignes.append("")
                 position = len(lignes)
-            lignes.insert(position, f"- [ ] {texte}")
+            lignes[position:position] = self._bloc(texte, False)
             if lignes[-1] != "":
                 lignes.append("")
             self._ecrire_lignes(f, lignes, fin)
@@ -249,7 +280,7 @@ class Carnet:
             lignes, fin = self._lire_lignes(f)
             e = self._element(lignes, int(ligne), texte)
             m = _ELEMENT.match(lignes[e.ligne])
-            lignes[e.ligne] = f"{m.group(1)}- [{'x' if fait else ' '}] {e.texte}"
+            lignes[e.ligne] = f"{m.group(1)}- [{'x' if fait else ' '}] {m.group(3).strip()}"
             self._ecrire_lignes(f, lignes, fin)
         return {"ligne": e.ligne, "texte": e.texte, "fait": bool(fait)}
 
@@ -258,7 +289,7 @@ class Carnet:
             f = self._fichier(chemin)
             lignes, fin = self._lire_lignes(f)
             e = self._element(lignes, int(ligne), texte)
-            del lignes[e.ligne]
+            del lignes[e.ligne:e.fin + 1]
             self._ecrire_lignes(f, lignes, fin)
         return {"texte": e.texte}
 
@@ -267,8 +298,89 @@ class Carnet:
         with self._verrou:
             f = self._fichier(chemin)
             lignes, fin = self._lire_lignes(f)
-            faits = {e.ligne for e in self._elements(lignes) if e.fait}
+            faits = [e for e in self._elements(lignes) if e.fait]
+            retirer = {i for e in faits for i in range(e.ligne, e.fin + 1)}
             if faits:
-                lignes = [l for i, l in enumerate(lignes) if i not in faits]
+                lignes = [l for i, l in enumerate(lignes) if i not in retirer]
                 self._ecrire_lignes(f, lignes, fin)
         return len(faits)
+
+    def trier(self, chemin: str, ordre: str = "faits_en_bas") -> int:
+        """Range les notes cochées en bas. Le tri se fait dans chaque suite de notes : des
+        notes séparées par un titre ou un paragraphe restent de leur côté. Renvoie le nombre
+        de notes déplacées."""
+        if ordre != "faits_en_bas":
+            raise RefusNote("Ordre de tri inconnu.")
+        with self._verrou:
+            f = self._fichier(chemin)
+            lignes, fin = self._lire_lignes(f)
+            elements = self._elements(lignes)
+            suites: list[list[Element]] = []
+            for e in elements:
+                if suites and suites[-1][-1].fin + 1 == e.ligne:
+                    suites[-1].append(e)
+                else:
+                    suites.append([e])
+            deplaces = 0
+            for suite in reversed(suites):          # de la fin : les numéros restent justes
+                triee = sorted(suite, key=lambda e: e.fait)
+                deplaces += sum(a is not b for a, b in zip(suite, triee))
+                bloc = [l for e in triee for l in lignes[e.ligne:e.fin + 1]]
+                lignes[suite[0].ligne:suite[-1].fin + 1] = bloc
+            if deplaces:
+                self._ecrire_lignes(f, lignes, fin)
+        return deplaces
+
+    def renommer_liste(self, chemin: str, nom: str, groupe: str = "") -> dict:
+        """Renomme une liste et/ou la range dans un autre groupe (« » = sans groupe)."""
+        nom = _nettoyer_nom(nom)
+        groupe = _nettoyer_nom(groupe) if str(groupe or "").strip() else ""
+        with self._verrou:
+            ancien = self._fichier(chemin)
+            ancien_chemin = self._chemin(ancien)
+            dossier = self.racine.resolve() / groupe if groupe else self.racine.resolve()
+            nouveau = dossier / (nom + EXTENSION)
+            nouveau_chemin = f"{groupe}/{nom}" if groupe else nom
+            if nouveau_chemin == ancien_chemin:
+                return {"chemin": nouveau_chemin, "nom": nom}
+            # Seule la casse change (« courses » -> « Courses ») : c'est le même fichier.
+            if normaliser(nouveau_chemin) != normaliser(ancien_chemin) and any(
+                    normaliser(x["chemin"]) == normaliser(nouveau_chemin) for x in self.listes()):
+                raise RefusNote(f"La liste « {nouveau_chemin} » existe déjà.")
+            dossier.mkdir(parents=True, exist_ok=True)
+            os.replace(ancien, nouveau)
+            # Le titre « # Ancien nom » suit le nouveau nom ; un autre titre est gardé.
+            lignes, fin = self._lire_lignes(nouveau)
+            for i, l in enumerate(lignes):
+                if l.strip():
+                    if l.strip() == f"# {ancien.stem}":
+                        lignes[i] = f"# {nom}"
+                        self._ecrire_lignes(nouveau, lignes, fin)
+                    break
+            self._retirer_dossier_vide(ancien.parent)
+        log.info("Liste renommée : %s -> %s", ancien_chemin, nouveau_chemin)
+        return {"chemin": nouveau_chemin, "nom": nom}
+
+    def renommer_groupe(self, groupe: str, nom: str) -> dict:
+        nom = _nettoyer_nom(nom)
+        racine = self.racine.resolve()
+        ancien = (racine / str(groupe or "")).resolve()
+        if ancien.parent != racine or not ancien.is_dir() or not str(groupe or "").strip():
+            raise RefusNote("Groupe inconnu.")
+        nouveau = racine / nom
+        if nouveau.name == ancien.name:
+            return {"groupe": nom}
+        with self._verrou:
+            if normaliser(nom) != normaliser(ancien.name) and nouveau.exists():
+                raise RefusNote(f"Le groupe « {nom} » existe déjà.")
+            os.replace(ancien, nouveau)
+        log.info("Groupe renommé : %s -> %s", ancien.name, nom)
+        return {"groupe": nom}
+
+    def _retirer_dossier_vide(self, dossier: Path) -> None:
+        """Un groupe dont on a sorti la dernière liste disparaît (jamais le dossier des notes)."""
+        try:
+            if dossier.resolve() != self.racine.resolve() and not any(dossier.iterdir()):
+                dossier.rmdir()
+        except OSError:
+            pass

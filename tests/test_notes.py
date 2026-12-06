@@ -148,3 +148,72 @@ def test_serveur_notes_sans_entete_refuse(serveur):
                     {"X-Nestor": ""})
     assert code == 403
     assert carnet.lire("Courses")["elements"] == []
+
+
+# ------------------------------------------------------------------ notes longues, tri, noms
+def test_note_longue(carnet):
+    carnet.ajouter("Idées", "Idée pour Prunel\r\n\r\n  un clic   long\nouvre le menu  ")
+    carnet.ajouter("Idées", "courte")
+    f = carnet.racine / "Idées.md"
+    assert f.read_text(encoding="utf-8") == \
+        "# Idées\n\n- [ ] Idée pour Prunel\n  un clic long\n  ouvre le menu\n- [ ] courte\n"
+    longue, courte = carnet.lire("Idées")["elements"]
+    assert longue["texte"] == "Idée pour Prunel\nun clic long\nouvre le menu"
+    carnet.cocher("Idées", longue["ligne"], longue["texte"], True)
+    assert f.read_text(encoding="utf-8").startswith("# Idées\n\n- [x] Idée pour Prunel\n  un clic")
+    carnet.supprimer("Idées", courte["ligne"], courte["texte"])
+    assert carnet.vider_faits("Idées") == 1
+    assert f.read_text(encoding="utf-8") == "# Idées\n\n"
+
+
+def test_trier_faits_en_bas(carnet):
+    f = carnet.racine / "Courses.md"
+    f.write_text("# Courses\n\n- [x] a\n- [ ] b\n  suite de b\n- [x] c\n- [ ] d\n\n## Autre\n"
+                 "- [x] e\n- [ ] f\n", encoding="utf-8")
+    assert carnet.trier("Courses") == 4 + 2
+    assert f.read_text(encoding="utf-8") == ("# Courses\n\n- [ ] b\n  suite de b\n- [ ] d\n"
+                                              "- [x] a\n- [x] c\n\n## Autre\n- [ ] f\n- [x] e\n")
+    assert carnet.trier("Courses") == 0
+    with pytest.raises(RefusNote):
+        carnet.trier("Courses", "date")
+
+
+def test_renommer_et_deplacer_liste(carnet):
+    carnet.ajouter("Projets/Vocea", "bug")
+    r = carnet.renommer_liste("Projets/Vocea", "Vocea dictée", "Logiciels")
+    assert r["chemin"] == "Logiciels/Vocea dictée"
+    f = carnet.racine / "Logiciels" / "Vocea dictée.md"
+    assert f.read_text(encoding="utf-8") == "# Vocea dictée\n\n- [ ] bug\n"
+    # Sortir de son groupe la dernière liste fait disparaître le dossier vide.
+    carnet.renommer_liste("Logiciels/Vocea dictée", "Vocea", "")
+    assert not (carnet.racine / "Logiciels").exists()
+    assert (carnet.racine / "Vocea.md").is_file()
+    with pytest.raises(RefusNote):
+        carnet.renommer_liste("Vocea", "courses", "")        # existe déjà
+    assert carnet.renommer_liste("Perso", "perso", "")["chemin"] == "Perso"  # casse seule
+
+
+def test_renommer_groupe(carnet):
+    assert carnet.renommer_groupe("Projets", "Logiciels") == {"groupe": "Logiciels"}
+    assert carnet.trouver_liste("Prunel") == "Logiciels/Prunel"
+    for mauvais in ("", "..", "Inconnu", "Courses.md"):
+        with pytest.raises(RefusNote):
+            carnet.renommer_groupe(mauvais, "X")
+    carnet.creer_liste("a", "Autre")
+    with pytest.raises(RefusNote):
+        carnet.renommer_groupe("Logiciels", "autre")
+
+
+def test_serveur_tri_et_noms(serveur):
+    carnet, port = serveur
+    carnet.ajouter("Courses", "a")
+    e = carnet.lire("Courses")["elements"][0]
+    carnet.cocher("Courses", e["ligne"], "a", True)
+    carnet.ajouter("Courses", "b")
+    _, r = appel(port, "POST", "/notes/trier", {"chemin": "Courses"})
+    assert r["ok"] and r["reponse"] == "Terminés rangés en bas."
+    _, r = appel(port, "POST", "/notes/renommer", {"chemin": "Courses", "nom": "Marché",
+                                                   "groupe": "Maison"})
+    assert r["ok"] and r["chemin"] == "Maison/Marché"
+    _, r = appel(port, "POST", "/notes/renommer-groupe", {"groupe": "Maison", "nom": "Foyer"})
+    assert r["ok"] and carnet.trouver_liste("marché") == "Foyer/Marché"
