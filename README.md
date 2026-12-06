@@ -299,10 +299,26 @@ Fait :
     avec tous les agendas Google, facultatif.~~ Plus tard : déplacer / annuler un
     rendez-vous à la voix, le modifier sur la page.
 
-À faire (assistant) :
-18. Tri des tâches **par date** ou **par priorité** (après l'étape 16, quand les tâches
-    auront une date et une priorité).
-19. **Google Keep** : synchroniser les listes, si possible. L'API officielle de Keep semble
+À faire (assistant) — d'après les notes de l'utilisateur (`Projets/Nestor`, 06/12/2026) :
+18. **Modifier un élément** (texte, note longue) et le **déplacer vers une autre liste** :
+    bouton ⋯ au bout de chaque élément (✎ Modifier, ↪ Déplacer vers…, 🗑 Supprimer).
+19. **Confirmation qui montre ce qui sera supprimé** (« Effacer les cochés » liste les
+    éléments ; suppression d'un élément : son texte).
+20. **Réordonner** les éléments d'une liste, et les listes / groupes de la colonne : boutons
+    ▲ ▼ (pour le regard) et glisser-déposer (pour la souris). L'ordre des listes est gardé
+    dans `Documents\Nestor` (l'ordre alphabétique reste par défaut).
+21. **Importer une liste** reçue par message : coller le texte (WhatsApp, courrier…), une
+    ligne = un élément ; puces « • - * ✓ » et format de partage de Nestor reconnus.
+22. **Dictée sans clic** : une note dictée dans le champ est ajoutée seule après un silence
+    (quelques secondes, réglable), avec un décompte visible pour annuler ou continuer.
+23. **Agenda : bandes** pour les rendez-vous « toute la journée » et de plusieurs jours, qui
+    traversent les cases de la semaine (comme Google Agenda).
+24. Tri des tâches **par date** ou **par priorité**.
+25. **Mot-clé au choix** (Nestor, Edgar, « OK Nabou »…) : un réglage commun à Vocea et Nestor
+    (un mot inconnu de Vosk passe par la vérification de Whisper).
+26. **Commandes Vocea fournies par Nestor** : Nestor publie ses commandes, Vocea les montre
+    « venant de Nestor » et alerte avant toute modification (travail aussi dans Vocea).
+27. **Google Keep** : synchroniser les listes, si possible. L'API officielle de Keep semble
     réservée aux comptes Google Workspace (entreprise, école), pas aux comptes Gmail
     personnels : à vérifier avant de commencer. Sinon : Google Tasks (étape 16) pour les
     listes de tâches.
