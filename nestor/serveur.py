@@ -33,7 +33,8 @@ Adresses (réponses en JSON) :
   GET  /notes                         -> page web des notes et listes (#<chemin> = liste ouverte)
   GET  /notes/listes                  -> toutes les listes {chemin, nom, groupe, a_faire, total}
   GET  /notes/liste?chemin=<chemin>   -> une liste et ses éléments {ligne, texte, fait}
-  POST /notes/ajouter {chemin, texte}, /notes/cocher {chemin, ligne, texte, fait},
+  POST /notes/ajouter {chemin, texte, rappel?, avec_date?} (rappel : date dite, « demain à
+       10 h » ; avec_date : une date en fin de texte devient le rappel), /notes/cocher {chemin, ligne, texte, fait},
        /notes/supprimer {chemin, ligne, texte}, /notes/vider {chemin} (retire les cochés),
        /notes/creer {nom, groupe}, /notes/trier {chemin, ordre: "faits_en_bas"},
        /notes/renommer {chemin, nom, groupe} (renommer et/ou changer de groupe),
@@ -63,7 +64,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-from . import __version__
+from . import __version__, dates
 from .assistant import Assistant
 from .maison import Maison
 from .notes import Carnet, RefusNote
@@ -223,8 +224,18 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
             try:
                 chemin = str(corps.get("chemin") or "")
                 if p == ["notes", "ajouter"]:
-                    r = carnet.ajouter(chemin, corps.get("texte"))
-                    return self._json(200, {"ok": True, "reponse": f"Ajouté à {r['nom']}.", **r})
+                    texte, rappel = str(corps.get("texte") or ""), None
+                    if corps.get("rappel"):
+                        rappel = dates.comprendre(str(corps["rappel"]))
+                        if rappel is None:
+                            return self._json(200, {"ok": False, "reponse": "Date non comprise."})
+                    elif corps.get("avec_date") is True and "\n" not in texte.strip():
+                        nom, quand = dates.extraire(texte)
+                        if quand is not None and nom:
+                            texte, rappel = nom, quand
+                    r = carnet.ajouter(chemin, texte, rappel=rappel)
+                    dit = f", rappel {dates.dire(rappel)}" if rappel else ""
+                    return self._json(200, {"ok": True, "reponse": f"Ajouté à {r['nom']}{dit}.", **r})
                 if p == ["notes", "cocher"]:
                     r = carnet.cocher(chemin, int(corps.get("ligne")), corps.get("texte"),
                                       corps.get("fait") is True)

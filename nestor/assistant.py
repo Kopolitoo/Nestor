@@ -22,8 +22,10 @@ import threading
 import time
 import webbrowser
 from dataclasses import dataclass, field
+from datetime import datetime
 from urllib.parse import quote
 
+from . import dates
 from .maison import Maison, Resultat
 from .notes import Carnet, RefusNote
 from .phrases import MOT_CLE
@@ -195,11 +197,7 @@ class Assistant:
                 if m.commence(debut, 1):
                     i = m.avance(debut, 1)
                     break
-            nom = m.texte(i)
-            if not nom:
-                return self._demander("nom_tache", "Comment voulez-vous appeler la tâche ?")
-            return self._demander("rappel", f"« {nom} » : quand voulez-vous un rappel ?",
-                                  nom=nom)
+            return self._nom_de_tache(m.texte(i))
         if intention == "ajouter":
             note, chemin = self._note_et_liste(m)
             if not chemin and self.maison.comprendre(" ".join(m.dits)).get("compris"):
@@ -308,23 +306,42 @@ class Assistant:
                                 details={"question": "Dans quelle liste ?", "attente": "texte"})
             return self._ajouter(chemin, q.donnees["note"])
         if q.etape == "nom_tache":
-            nom = m.texte()
-            return self._demander("rappel", f"« {nom} » : quand voulez-vous un rappel ?", nom=nom)
+            return self._nom_de_tache(m.texte())
         if q.etape == "rappel":
-            return self._tache(q.donnees["nom"], None if simple in _SANS_RAPPEL else m.texte())
+            if simple in _SANS_RAPPEL:
+                return self._tache(q.donnees["nom"], None)
+            quand = dates.comprendre(texte)
+            if quand is not None:
+                return self._tache(q.donnees["nom"], quand)
+            if not q.donnees.get("redemande"):
+                # Une date mal comprise : on redemande une fois, avec un exemple.
+                return self._demander("rappel", "Je n'ai pas compris la date. Quand voulez-vous "
+                                      "le rappel ? Par exemple « demain à 10 heures ».",
+                                      nom=q.donnees["nom"], redemande=True)
+            r = self._tache(q.donnees["nom"], None)
+            r.reponse = f"Date non comprise : {r.reponse[:-1]}, sans rappel."
+            return r
         return Resultat(False, "Question inconnue.")
 
-    def _tache(self, nom: str, rappel: str | None) -> Resultat:
-        """Les tâches vont dans la liste « Tâches » (créée au besoin). Le rappel est noté tel
-        qu'il a été dit ; il ne sonnera qu'avec l'étape des tâches synchronisées (Google Tasks)."""
+    def _nom_de_tache(self, nom: str) -> Resultat:
+        """« appeler le déménageur demain à 10 heures » : le rappel est déjà dit."""
+        if not nom:
+            return self._demander("nom_tache", "Comment voulez-vous appeler la tâche ?")
+        nom_seul, quand = dates.extraire(nom)
+        if quand is not None and nom_seul:
+            return self._tache(nom_seul, quand)
+        return self._demander("rappel", f"« {nom} » : quand voulez-vous un rappel ?", nom=nom)
+
+    def _tache(self, nom: str, rappel: datetime | None) -> Resultat:
+        """Les tâches vont dans la liste « Tâches » (créée au besoin) ; le rappel sonne sur ce
+        PC (voir rappels.py)."""
         chemin = self.carnet.trouver_liste(LISTE_TACHES)
         if chemin is None:
             chemin = self.carnet.creer_liste(LISTE_TACHES)["chemin"]
-        texte = f"{nom} — rappel : {rappel}" if rappel else nom
-        self.carnet.ajouter(chemin, texte)
-        if rappel:
-            return Resultat(True, f"Tâche « {nom} » ajoutée, rappel noté : {rappel}. "
-                                  "Les rappels ne sonnent pas encore.", details={"chemin": chemin})
+        self.carnet.ajouter(chemin, nom, rappel=rappel)
+        if rappel is not None:
+            return Resultat(True, f"Tâche « {nom} » ajoutée, rappel {dates.dire(rappel)}.",
+                            details={"chemin": chemin})
         return Resultat(True, f"Tâche « {nom} » ajoutée.", details={"chemin": chemin})
 
 

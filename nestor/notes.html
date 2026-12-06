@@ -67,6 +67,9 @@
   #elements .simple .libelle::first-line { font-weight: normal; }
   #elements .fait { color: var(--text-secondary); }
   #elements .fait .libelle { text-decoration: line-through; }
+  #elements .rappel { flex: none; margin-left: auto; padding-left: 1rem; white-space: nowrap;
+                      color: var(--text-secondary); font-size: .9em; }
+  #elements .rappel.passe { color: #f0a040; }
   .vide { color: var(--text-secondary); margin: .8rem 0; }
   #defilement { display: flex; gap: .5rem; justify-content: center; margin-top: .4rem; }
   #defilement button { min-width: 8rem; }
@@ -315,9 +318,24 @@ function dessinerListe() {
     const b = el("button", classes || null);
     b.setAttribute("aria-pressed", e.fait ? "true" : "false");
     b.append(el("span", "case", e.fait ? "☑" : "☐"), el("span", "libelle", e.texte));
+    if (e.rappel) b.append(etiquetteRappel(e));
     b.addEventListener("click", () => cocher(e));
     zone.append(b);
   }
+}
+
+// « ⏰ lun. 7 déc. 10:00 » ; en orange si l'heure est passée et la tâche pas faite.
+function etiquetteRappel(e) {
+  const [j, h] = e.rappel.split(" ");
+  const [a, m, d] = j.split("-").map(Number);
+  const quand = new Date(a, m - 1, d, ...h.split(":").map(Number));
+  const auj = new Date(); auj.setHours(0, 0, 0, 0);
+  const ecart = Math.round((new Date(a, m - 1, d) - auj) / 86400000);
+  const jour = ecart === 0 ? "aujourd'hui" : ecart === 1 ? "demain"
+    : quand.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short",
+                                         year: a === auj.getFullYear() ? undefined : "numeric" });
+  const passe = !e.fait && quand <= new Date();
+  return el("span", passe ? "rappel passe" : "rappel", `⏰ ${jour} ${h}`);
 }
 
 // La zone des notes prend la hauteur qui reste à l'écran ; au-delà, on la fait défiler
@@ -401,7 +419,9 @@ async function ajouter(ev) {
   const champ = etat.longue ? $("texte-long") : $("texte-court");
   const texte = champ.value.trim();
   if (!texte || !etat.liste) return;
-  const r = await action("/notes/ajouter", { chemin: etat.liste.chemin, texte });
+  // Dans « Tâches », une date à la fin (« appeler Paul demain à 10 h ») devient le rappel.
+  const r = await action("/notes/ajouter", { chemin: etat.liste.chemin, texte,
+                                             avec_date: etat.liste.chemin === "Tâches" });
   if (r.ok) {
     champ.value = "";
     await relever();

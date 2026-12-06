@@ -17,6 +17,11 @@ et Claude peut les lire. Rien n'est gardé en mémoire : chaque demande relit le
 
 Un élément est désigné par son numéro de ligne ET son texte : si le fichier a changé entre-temps
 (modifié à la main, ou par la voix), l'ordre est refusé au lieu de toucher la mauvaise ligne.
+
+Rappel : à la fin de la première ligne, « ⏰ AAAA-MM-JJ HH:MM » (lisible, et compris par
+d'autres outils de notes) :
+
+    - [ ] Appeler le déménageur ⏰ 2026-12-07 10:00
 """
 
 from __future__ import annotations
@@ -28,6 +33,7 @@ import re
 import threading
 import unicodedata
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 from .texte import normaliser
@@ -40,6 +46,20 @@ LONGUEUR_TEXTE_MAX = 4000
 _ELEMENT = re.compile(r"^(\s*)[-*+] \[( |x|X)\] ?(.*)$")
 _SUITE = re.compile(r"^(?: {2,}|\t)(\S.*)$")      # ligne suivante d'une note longue
 _INTERDITS_NOM = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+_RAPPEL = re.compile(r"\s*⏰\s*(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2}))?\s*$")
+FORMAT_RAPPEL = "%Y-%m-%d %H:%M"
+
+
+def _separer_rappel(premiere: str) -> tuple[str, datetime | None]:
+    """« Appeler ⏰ 2026-12-07 10:00 » -> (« Appeler », date) ; une date illisible reste du texte."""
+    m = _RAPPEL.search(premiere)
+    if not m:
+        return premiere, None
+    try:
+        quand = datetime.strptime(f"{m.group(1)} {m.group(2) or '09:00'}", FORMAT_RAPPEL)
+    except ValueError:
+        return premiere, None
+    return premiere[:m.start()].rstrip(), quand
 
 # Listes créées la première fois (dossier de notes absent) : celles dont l'utilisateur a parlé.
 LISTES_DE_DEPART = ("Courses", "Déménagement", "Perso", "Idées", "3D", "Électronique",
@@ -86,9 +106,13 @@ class Element:
     texte: str          # plusieurs lignes séparées par « \n » pour une note longue
     fait: bool
     fin: int = -1       # dernière ligne de la note (= ligne pour une note d'une ligne)
+    rappel: datetime | None = None
 
     def en_dict(self) -> dict:
-        return {"ligne": self.ligne, "texte": self.texte, "fait": self.fait}
+        d = {"ligne": self.ligne, "texte": self.texte, "fait": self.fait}
+        if self.rappel is not None:
+            d["rappel"] = self.rappel.strftime(FORMAT_RAPPEL)
+        return d
 
 
 def _nettoyer_nom(nom: str) -> str:
@@ -163,7 +187,8 @@ class Carnet:
             if not (m and m.group(3).strip()):
                 i += 1
                 continue
-            morceaux = [m.group(3).strip()]
+            premiere, rappel = _separer_rappel(m.group(3).strip())
+            morceaux = [premiere]
             j = i + 1
             while j < len(lignes) and not _ELEMENT.match(lignes[j]):
                 suite = _SUITE.match(lignes[j])
@@ -171,14 +196,17 @@ class Carnet:
                     break
                 morceaux.append(suite.group(1).strip())
                 j += 1
-            elements.append(Element(i, "\n".join(morceaux), m.group(2) != " ", j - 1))
+            elements.append(Element(i, "\n".join(morceaux), m.group(2) != " ", j - 1, rappel))
             i = j
         return elements
 
     @staticmethod
-    def _bloc(texte: str, fait: bool, retrait: str = "") -> list[str]:
+    def _bloc(texte: str, fait: bool, retrait: str = "",
+              rappel: datetime | None = None) -> list[str]:
         """Les lignes du fichier pour une note (la suite décalée de deux espaces)."""
         premiere, *suite = texte.split("\n")
+        if rappel is not None:
+            premiere += f" ⏰ {rappel.strftime(FORMAT_RAPPEL)}"
         return ([f"{retrait}- [{'x' if fait else ' '}] {premiere}"]
                 + [f"{retrait}  {l}" for l in suite])
 
@@ -276,7 +304,39 @@ class Carnet:
         log.info("Liste créée : %s", chemin)
         return {"chemin": chemin, "nom": nom}
 
-    def ajouter(self, chemin: str, texte: str) -> dict:
+    def rappels(self) -> list[dict]:
+        """Les éléments à faire qui ont un rappel, toutes listes confondues, du plus proche au
+        plus lointain : {chemin, nom, ligne, texte, rappel (datetime)}."""
+        out = []
+        for x in self.listes():
+            try:
+                f = self._fichier(x["chemin"])
+                elements = self._elements(self._lire_lignes(f)[0])
+            except (RefusNote, OSError):
+                continue
+            for e in elements:
+                if e.rappel is not None and not e.fait:
+                    out.append({"chemin": x["chemin"], "nom": x["nom"], "ligne": e.ligne,
+                                "texte": e.texte, "rappel": e.rappel})
+        return sorted(out, key=lambda r: r["rappel"])
+
+    def definir_rappel(self, chemin: str, ligne: int, texte: str,
+                       rappel: datetime | None) -> dict:
+        """Ajoute, change ou retire (None) le rappel d'un élément."""
+        with self._verrou:
+            f = self._fichier(chemin)
+            lignes, fin = self._lire_lignes(f)
+            e = self._element(lignes, int(ligne), texte)
+            m = _ELEMENT.match(lignes[e.ligne])
+            premiere = _separer_rappel(m.group(3).strip())[0]
+            if rappel is not None:
+                premiere += f" ⏰ {rappel.strftime(FORMAT_RAPPEL)}"
+            lignes[e.ligne] = f"{m.group(1)}- [{m.group(2)}] {premiere}"
+            self._ecrire_lignes(f, lignes, fin)
+        return {"ligne": e.ligne, "texte": e.texte,
+                "rappel": rappel.strftime(FORMAT_RAPPEL) if rappel else None}
+
+    def ajouter(self, chemin: str, texte: str, rappel: datetime | None = None) -> dict:
         texte = _nettoyer_texte(texte)
         with self._verrou:
             f = self._fichier(chemin)
@@ -290,11 +350,14 @@ class Carnet:
                     lignes.pop()
                 lignes.append("")
                 position = len(lignes)
-            lignes[position:position] = self._bloc(texte, False)
+            lignes[position:position] = self._bloc(texte, False, rappel=rappel)
             if lignes[-1] != "":
                 lignes.append("")
             self._ecrire_lignes(f, lignes, fin)
-        return {"chemin": self._chemin(f), "nom": f.stem, "texte": texte}
+        r = {"chemin": self._chemin(f), "nom": f.stem, "texte": texte}
+        if rappel is not None:
+            r["rappel"] = rappel.strftime(FORMAT_RAPPEL)
+        return r
 
     def _element(self, lignes: list[str], ligne: int, texte: str) -> Element:
         for e in self._elements(lignes):

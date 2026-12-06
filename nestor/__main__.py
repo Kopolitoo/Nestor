@@ -11,6 +11,7 @@ from . import __version__, config
 from .historique import Historique
 from .maison import Maison
 from .notes import Carnet
+from .rappels import Rappels
 from .reglages import Reglages
 from .serveur import creer_serveur
 
@@ -60,12 +61,17 @@ def main(argv=None) -> int:
     log.info("Nestor %s démarre sur http://127.0.0.1:%s (%d appareils, %d imprimantes)",
              __version__, port, len(maison.appareils), len(maison.imprimantes))
     maison.demarrer_releves()
+    rappels = Rappels(carnet, port) if carnet is not None else None
+    if rappels:
+        rappels.demarrer()          # notifications Windows à l'heure des tâches
     try:
         serveur.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
         maison.arreter()
+        if rappels:
+            rappels.arreter()
         serveur.server_close()
         historique.fermer()
         log.info("Nestor arrêté")

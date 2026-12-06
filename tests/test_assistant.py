@@ -80,16 +80,38 @@ def test_montrer(a):
 
 
 def test_tache(a):
+    from datetime import datetime, timedelta
+    demain10 = (datetime.now() + timedelta(days=1)).replace(hour=10, minute=0, second=0,
+                                                            microsecond=0)
     r = a.phrase("Nestor, ajoute une tâche")
     assert r.details["question"] == "Comment voulez-vous appeler la tâche ?"
     r = a.repondre("Appeler le déménageur")
     assert r.details["question"] == "« Appeler le déménageur » : quand voulez-vous un rappel ?"
     r = a.repondre("demain à 10 heures")
-    assert r.ok and elements(a, "Tâches") == ["Appeler le déménageur — rappel : demain à 10 heures"]
+    assert r.ok and r.reponse.startswith("Tâche « Appeler le déménageur » ajoutée, rappel demain (")
+    e = a.carnet.lire("Tâches")["elements"][0]
+    assert e["texte"] == "Appeler le déménageur" and e["rappel"] == demain10.strftime("%Y-%m-%d %H:%M")
+    assert (a.carnet.racine / "Tâches.md").read_text(encoding="utf-8").endswith(
+        f"- [ ] Appeler le déménageur ⏰ {demain10:%Y-%m-%d %H:%M}\n")
     r = a.phrase("ajoute une tâche résilier la box")
     r = a.repondre("pas de rappel")
     assert r.reponse == "Tâche « résilier la box » ajoutée."
     assert elements(a, "Tâches")[-1] == "résilier la box"
+
+
+def test_tache_en_une_phrase(a):
+    r = a.phrase("Nestor, ajoute une tâche passer à la poste demain à 14 h")
+    assert r.ok and "rappel demain" in r.reponse
+    assert a.carnet.rappels()[0]["texte"] == "passer à la poste"
+
+
+def test_tache_date_incomprise(a):
+    a.phrase("ajoute une tâche arroser")
+    r = a.repondre("quand il pleuvra")
+    assert r.details["question"].startswith("Je n'ai pas compris la date.")
+    r = a.repondre("un de ces jours")
+    assert r.ok and r.reponse == "Date non comprise : Tâche « arroser » ajoutée, sans rappel."
+    assert a.carnet.rappels() == []
 
 
 @pytest.mark.parametrize("phrase,reponse", [
