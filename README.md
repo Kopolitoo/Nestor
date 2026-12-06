@@ -217,18 +217,12 @@ Fait :
 13. ~~Notes et listes : fichiers Markdown dans `Documents\Nestor\Notes`, groupes, page web.~~
     ~~Page dense (A− / A+), terminés en bas, renommer / déplacer une liste, renommer un
     groupe, notes sur plusieurs lignes.~~
+14. ~~Vocea : mot-clé « Nestor » (la phrase entière va à Nestor), créer / montrer une liste,
+    ajouter une note, ajouter une tâche ; questions de suivi (Vocea PR #30).~~
 8. ~~Page web de réglages : compte Tuya, ajout des appareils, pièces, prise mère,
    protections, édition des appareils.~~ D'autres marques et protocoles un jour.
 
 À faire (assistant) :
-14. **Vocea** : commandes des notes, avec une partie « texte libre » dans Vocea et des
-    questions de suivi (Nestor pose la question, la phrase suivante est la réponse) :
-    - « Nestor, crée une liste appelée … » ; ou « Nestor, crée une liste » → « Comment
-      l'appeler ? » ;
-    - « Nestor, ajoute du pain à la liste des courses » (« ajoute … à … ») ;
-    - « Nestor, montre la liste des courses » (ouvre la page sur cette liste) ;
-    - « Nestor, ajoute une tâche » → « Comment la nommer ? » → « Quand voulez-vous un
-      rappel ? » (le rappel attend l'étape 16).
 15. **Partage** d'une liste par WhatsApp (lien qui ouvre WhatsApp avec la liste écrite).
 16. **Tâches et rappels** synchronisés avec Google Tasks (visibles dans Google Agenda),
     facultatif.
