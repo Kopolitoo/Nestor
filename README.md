@@ -191,8 +191,10 @@ du navigateur).
 
 ### Google Tasks (facultatif)
 
-La liste « Tâches » peut être copiée dans Google Tasks (liste « Mes tâches », visible aussi
-dans Google Agenda et sur le téléphone), dans les deux sens. Les notes restent la référence :
+La liste « Tâches » peut être copiée dans Google Tasks (liste principale, visible aussi dans
+Google Agenda et sur le téléphone), dans les deux sens. Chaque autre liste de Google a sa
+liste dans Nestor, dans le groupe « Google » (une liste ajoutée dans Google arrive toute seule ;
+supprimée dans Google, elle n'est plus synchronisée mais reste dans Nestor). Les notes restent la référence :
 sans Internet, ou une fois déconnecté, tout continue de marcher.
 
 1. Dans console.cloud.google.com : un projet, l'API **Google Tasks** activée, l'écran de
@@ -260,8 +262,8 @@ Fait :
 15. ~~Partage d'une liste : WhatsApp, e-mail, copier (page et voix).~~
 16. a. ~~Rappels des tâches sur le PC : dates dites en français, notification Windows et son,
     sans Internet.~~
-    b. ~~Liste Tâches synchronisée avec Google Tasks, dans les deux sens, facultatif.~~
-    Plus tard : choisir d'autres listes à synchroniser (Déménagement…).
+    b. ~~Listes de Google Tasks synchronisées dans les deux sens (Tâches et groupe
+    « Google »), facultatif.~~ Plus tard : envoyer aussi une liste de Nestor vers Google.
 8. ~~Page web de réglages : compte Tuya, ajout des appareils, pièces, prise mère,
    protections, édition des appareils.~~ D'autres marques et protocoles un jour.
 

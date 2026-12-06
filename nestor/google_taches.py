@@ -8,8 +8,10 @@ peut couper. Fichiers, dans `Documents\\Nestor` (jamais dans le dépôt) :
     google_jeton.json        l'accès donné par l'utilisateur (secret : ne pas partager)
     google_synchro.json      les listes synchronisées et l'état de la dernière synchro
 
-Par défaut, la liste « Tâches » de Nestor va dans la liste principale de Google
-(« Mes tâches »), visible aussi dans Google Agenda.
+La liste « Tâches » de Nestor va avec la liste principale de Google (« Mes tâches »), visible
+aussi dans Google Agenda. Chaque autre liste de Google a sa liste dans Nestor, dans le groupe
+« Google » (créée à la première synchro, et pour toute liste ajoutée ensuite dans Google). Une
+liste supprimée dans Google n'est plus synchronisée, mais reste dans Nestor.
 
 Synchronisation d'une liste : chaque tâche garde son identifiant Google dans la note
 (`<!--gt:ID-->`). On compare la note, la tâche Google et leur état à la dernière synchro
@@ -40,6 +42,7 @@ API = "https://tasks.googleapis.com/tasks/v1"
 INTERVALLE_S = 300            # synchro complète toutes les 5 minutes
 VERIFICATION_S = 30           # et dès qu'une liste synchronisée change ici
 LISTES_PAR_DEFAUT = {"Tâches": "@default"}
+GROUPE = "Google"             # où vont les autres listes de Google
 
 
 class ErreurGoogle(Exception):
@@ -63,6 +66,18 @@ class ApiTaches:
 
     def liste(self, liste_id: str) -> dict:
         return self._appel("GET", f"/users/@me/lists/{liste_id}")
+
+    def listes(self) -> list[dict]:
+        out, jeton = [], None
+        while True:
+            params = {"maxResults": 100}
+            if jeton:
+                params["pageToken"] = jeton
+            r = self._appel("GET", "/users/@me/lists", params=params)
+            out += r.get("items", [])
+            jeton = r.get("nextPageToken")
+            if not jeton:
+                return out
 
     def taches(self, liste_id: str) -> list[dict]:
         out, jeton = [], None
@@ -289,14 +304,13 @@ class Google:
         with self._verrou:
             try:
                 api = self._fabrique_api()
+                self._suivre_listes_google(api)
                 for chemin, x in self.etat["listes"].items():
                     try:
                         self.carnet.elements(chemin)
                     except RefusNote:
                         log.warning("Liste synchronisée introuvable : %s", chemin)
                         continue
-                    if x["google"].startswith("@"):     # « @default » -> son vrai identifiant
-                        x["google"] = api.liste(x["google"])["id"]
                     x["instantane"], compte = synchroniser_liste(
                         self.carnet, chemin, api, x["google"], x["instantane"])
                     self._enregistrer_etat()
@@ -311,6 +325,46 @@ class Google:
         if any(total.values()):
             log.info("Synchro Google : %s", total)
         return total
+
+    def _suivre_listes_google(self, api) -> None:
+        """Relie chaque liste de Google à une liste de Nestor (groupe « Google »), et oublie
+        celles supprimées dans Google."""
+        listes = self.etat["listes"]
+        for x in listes.values():
+            if x["google"].startswith("@"):         # « @default » -> son vrai identifiant
+                x["google"] = api.liste(x["google"])["id"]
+        distantes = api.listes()
+        ids = {l["id"] for l in distantes}
+        for chemin in [c for c, x in listes.items() if x["google"] not in ids]:
+            log.info("Liste supprimée dans Google, plus synchronisée : %s", chemin)
+            del listes[chemin]
+        lies = {x["google"] for x in listes.values()}
+        for l in distantes:
+            if l["id"] in lies:
+                continue
+            chemin = self._liste_locale(l.get("title") or "Sans titre")
+            listes[chemin] = {"google": l["id"], "instantane": {}}
+            log.info("Nouvelle liste Google suivie : %s", chemin)
+        self._enregistrer_etat()
+
+    def _liste_locale(self, titre: str) -> str:
+        """La liste de Nestor pour une liste Google : « Google/<titre> », reprise si elle existe
+        et n'est pas déjà reliée, sinon créée (« (2) » ajouté si le nom est pris)."""
+        lies = set(self.etat["listes"])
+        existantes = {x["chemin"].casefold(): x["chemin"] for x in self.carnet.listes()}
+        for n in range(1, 100):
+            nom = titre if n == 1 else f"{titre} ({n})"
+            try:
+                voulu = f"{GROUPE}/{nom}"
+                trouve = existantes.get(voulu.casefold())
+                if trouve:
+                    if trouve not in lies:
+                        return trouve
+                    continue
+                return self.carnet.creer_liste(nom, GROUPE)["chemin"]
+            except RefusNote:
+                continue
+        raise RefusNote(f"Impossible de créer la liste « {titre} ».")
 
     def _date_fichier(self, chemin: str) -> float:
         try:

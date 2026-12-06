@@ -15,8 +15,13 @@ class FauxGoogle:
         self._n = itertools.count(1)
         self.appels = []
 
+    autres_listes = []
+
     def liste(self, liste_id):
         return {"id": "LISTE1"}
+
+    def listes(self):
+        return [{"id": "LISTE1", "title": "Liste principale"}] + self.autres_listes
 
     def taches(self, liste_id):                 # même nom que l'API réelle
         return [dict(t) for t in self.taches_dict.values()]
@@ -188,3 +193,21 @@ def test_serveur(tmp_path, carnet, g):
     finally:
         s.shutdown()
         s.server_close()
+
+
+def test_toutes_les_listes(tmp_path, carnet, g):
+    """Chaque liste Google a sa liste dans le groupe « Google » ; une liste supprimée dans
+    Google n'est plus suivie mais reste dans Nestor."""
+    taches_par_liste = {"LISTE1": {}, "H": {"h1": {"id": "h1", "title": "Dossier MDPH",
+                                                  "status": "needsAction"}}}
+    g.autres_listes = [{"id": "H", "title": "handicap"}]
+    g.taches = lambda lid: [dict(t) for t in taches_par_liste[lid].values()]
+    (tmp_path / "google_jeton.json").write_text("{}", encoding="utf-8")
+    service = Google(carnet, dossier=tmp_path, fabrique_api=lambda: g)
+    assert service.synchroniser()["depuis_google"] == 1
+    assert sorted(service.etat["listes"]) == ["Google/Handicap", "Tâches"]
+    assert [e.texte for e in carnet.elements("Google/Handicap")] == ["Dossier MDPH"]
+    g.autres_listes = []
+    service.synchroniser()
+    assert sorted(service.etat["listes"]) == ["Tâches"]
+    assert carnet.elements("Google/Handicap")                      # gardée dans Nestor
