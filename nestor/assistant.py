@@ -4,6 +4,7 @@
     « ajoute du pain à la liste des courses »  -> notes
     « montre la liste des courses »            -> page des notes dans le navigateur
     « ajoute une tâche »                       -> questions : son nom, puis le rappel
+    « partage la liste des courses (par mail) » -> WhatsApp (ou le courrier) s'ouvre, liste écrite
     tout le reste                              -> domotique (« allume la lumière »…)
 
 Questions de suivi : la réponse porte « question » et « attente: texte ». Vocea montre la
@@ -43,6 +44,12 @@ _CREER = ("cree", "creer", "creez", "fais", "faire", "ajoute", "ajouter", "nouve
 # Pas « mets » : « mets la lumière à 50 % » est de la domotique.
 _AJOUTER = ("ajoute", "ajouter", "ajoutez", "note", "noter", "notez", "inscris", "rajoute",
             "rajouter")
+_PARTAGER = ("partage", "partager", "partagez", "envoie", "envoyer", "envoyez", "transmets",
+             "transmettre", "transmettez")
+# « … par mail », « … sur WhatsApp » : le moyen, à la fin de la phrase.
+_CANAUX = {("par", "whatsapp"): "whatsapp", ("sur", "whatsapp"): "whatsapp",
+           ("par", "mail"): "email", ("par", "e", "mail"): "email", ("par", "email"): "email",
+           ("par", "courriel"): "email", ("par", "message"): "whatsapp"}
 _MONTRER = ("montre", "montrer", "montrez", "affiche", "afficher", "affichez", "ouvre", "ouvrir",
             "ouvrez", "voir", "lis", "lire")
 _NOMMEE = (("qui", "s", "appelle"), ("qui", "s", "appellera"), ("appelee",), ("appele",),
@@ -161,6 +168,8 @@ class Assistant:
             return "tache"
         if s[0] in _AJOUTER:
             return "ajouter"
+        if s[0] in _PARTAGER and self._liste_et_canal(m)[0]:
+            return "partager"
         if s[0] in _MONTRER and (self._liste_de(" ".join(s[1:])) or _parle_de_notes(s[1:])):
             return "montrer"
         return None
@@ -201,6 +210,9 @@ class Assistant:
             if not chemin:
                 return self._demander("liste_note", f"« {note} » : dans quelle liste ?", note=note)
             return self._ajouter(chemin, note)
+        if intention == "partager":
+            chemin, canal = self._liste_et_canal(m)
+            return self.partager(chemin, canal)
         if intention == "montrer":
             chemin = self._liste_de(" ".join(m.simples[1:]))
             adresse = ADRESSE_NOTES + ("#" + quote(chemin, safe="") if chemin else "")
@@ -209,6 +221,38 @@ class Assistant:
             return Resultat(True, f"J'ouvre {nom}." if chemin else "J'ouvre les notes.",
                             details={"ouvrir": adresse})
         return None
+
+    def _liste_et_canal(self, m: _Mots) -> tuple[str | None, str]:
+        """« partage la liste des courses à Marie par mail » -> (« Courses », « email ») : la
+        liste est le plus long début qui est le nom d'une liste (« à Marie » est ignoré :
+        on choisit le contact dans WhatsApp)."""
+        mots = m.simples[1:]
+        canal = "whatsapp"
+        for fin, c in _CANAUX.items():
+            if tuple(mots[-len(fin):]) == fin:
+                mots, canal = mots[:-len(fin)], c
+                break
+        for n in range(len(mots), 0, -1):
+            chemin = self._liste_de(" ".join(mots[:n]))
+            if chemin:
+                return chemin, canal
+        return None, canal
+
+    def partager(self, chemin: str, canal: str = "whatsapp", avec_faits: bool = False) -> Resultat:
+        """Ouvre WhatsApp (ou un nouveau courrier) avec la liste écrite : on choisit le contact."""
+        p = self.carnet.texte_partage(chemin, avec_faits)
+        if canal == "email":
+            adresse = ("mailto:?subject=" + quote(p["nom"]) + "&body="
+                       + quote(p["texte"].replace("\n", "\r\n")))
+            reponse = f"Le courrier s'ouvre avec la liste « {p['nom']} »."
+        elif canal == "whatsapp":
+            adresse = "whatsapp://send?text=" + quote(p["texte"])
+            reponse = f"WhatsApp s'ouvre avec la liste « {p['nom']} » : choisissez le contact."
+        else:
+            raise RefusNote("Moyen de partage inconnu.")
+        self.ouvrir(adresse)
+        log.info("Partage de %s (%s, %d éléments)", p["chemin"], canal, p["nombre"])
+        return Resultat(True, reponse, details={"ouvrir": adresse, "chemin": p["chemin"]})
 
     def _liste_de(self, simple: str) -> str | None:
         return self.carnet.trouver_liste(simple) if simple.strip() else None

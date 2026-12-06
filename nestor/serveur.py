@@ -38,6 +38,8 @@ Adresses (réponses en JSON) :
        /notes/creer {nom, groupe}, /notes/trier {chemin, ordre: "faits_en_bas"},
        /notes/renommer {chemin, nom, groupe} (renommer et/ou changer de groupe),
        /notes/renommer-groupe {groupe, nom}
+  GET  /notes/partage?chemin=<chemin>&faits=1 -> le texte à partager (faits=1 : avec les cochés)
+  POST /notes/partager {chemin, canal: "whatsapp"|"email", faits} -> ouvre WhatsApp / le courrier
   POST /reglages/tuya/qr {code}, /reglages/tuya/annuler, /reglages/tuya/ajouter {ref}
   POST /reglages/chercher             -> cherche sur le réseau local (sans le nuage) les
                                          appareils qui ne répondent pas ; suivi : /reglages/tuya
@@ -207,6 +209,10 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                 if p == ["notes", "liste"]:
                     chemin = (parse_qs(urlparse(self.path).query).get("chemin") or [""])[0]
                     return self._json(200, {"ok": True, **carnet.lire(chemin)})
+                if p == ["notes", "partage"]:
+                    q = parse_qs(urlparse(self.path).query)
+                    return self._json(200, {"ok": True, **carnet.texte_partage(
+                        (q.get("chemin") or [""])[0], (q.get("faits") or ["0"])[0] == "1")})
             except RefusNote as e:
                 return self._json(200, {"ok": False, "reponse": str(e)})
             return self._json(404, {"ok": False, "reponse": "Adresse inconnue."})
@@ -235,6 +241,10 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                     r = carnet.creer_liste(corps.get("nom"), corps.get("groupe") or "")
                     return self._json(200, {"ok": True, "reponse": f"Liste « {r['nom']} » créée.",
                                             **r})
+                if p == ["notes", "partager"]:
+                    return self._json(200, assistant.partager(
+                        chemin, str(corps.get("canal") or "whatsapp"),
+                        corps.get("faits") is True).en_dict())
                 if p == ["notes", "trier"]:
                     n = carnet.trier(chemin, str(corps.get("ordre") or "faits_en_bas"))
                     return self._json(200, {"ok": True, "nombre": n, "reponse":

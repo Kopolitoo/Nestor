@@ -237,6 +237,28 @@ class Carnet:
                 return x["chemin"]
         return None
 
+    def texte_partage(self, chemin: str, avec_faits: bool = False) -> dict:
+        """La liste mise en forme pour un message (WhatsApp : *gras*, ~barré~).
+
+            *Courses*
+            • du pain
+            • Idée pour Prunel
+               la suite de la note longue
+            ✓ ~café~                 (seulement avec avec_faits)
+        """
+        l = self.lire(chemin)
+        elements = [e for e in l["elements"] if avec_faits or not e["fait"]]
+        if not elements:
+            raise RefusNote(f"Rien à partager dans « {l['nom']} »." if l["elements"]
+                            else f"La liste « {l['nom']} » est vide.")
+        lignes = [f"*{l['nom']}*"]
+        for e in elements:
+            premiere, *suite = e["texte"].split("\n")
+            lignes.append(f"✓ ~{premiere}~" if e["fait"] else f"• {premiere}")
+            lignes += [f"   {x}" for x in suite]
+        return {"chemin": l["chemin"], "nom": l["nom"], "texte": "\n".join(lignes),
+                "nombre": len(elements)}
+
     # ------------------------------------------------------------ écriture
     def creer_liste(self, nom: str, groupe: str = "") -> dict:
         nom = _nettoyer_nom(nom)

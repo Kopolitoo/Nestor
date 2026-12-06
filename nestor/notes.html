@@ -76,6 +76,10 @@
   .ouinon { display: flex; justify-content: space-between; gap: 2.5rem; max-width: 70rem; margin: 0 auto; }
   .ouinon button { min-width: 12rem; min-height: 5rem; font-size: 1.5rem; }
   #vue-formulaire { max-width: 70rem; }
+  #vue-partage { max-width: 70rem; }
+  #apercu { font: inherit; white-space: pre-wrap; background: var(--surface-1); border: 2px solid var(--border);
+            border-radius: .5rem; padding: .7rem 1rem; max-height: 55vh; overflow-y: auto; margin: .3rem 0 .6rem; }
+  .partage button { min-height: 3.5rem; min-width: 10rem; font-size: 1.15rem; }
   .groupes { display: flex; flex-wrap: wrap; gap: .5rem; }
   @media (max-width: 900px) { #vue-notes { grid-template-columns: 1fr; } }
   [hidden] { display: none !important; }
@@ -99,6 +103,7 @@
         <h2 id="nom-liste"></h2>
         <button id="bouton-modifier">✎ Renommer / déplacer</button>
         <button id="bouton-trier">⇅ Terminés en bas</button>
+        <button id="bouton-partager">↗ Partager</button>
         <button id="bouton-vider">🧹 Effacer les cochés</button>
       </div>
       <div id="elements"></div>
@@ -124,6 +129,21 @@
       <button id="oui">Oui</button>
       <button id="non">Non</button>
     </div>
+  </section>
+
+  <section id="vue-partage" hidden>
+    <pre id="apercu"></pre>
+    <div class="barre">
+      <button id="avec-faits" aria-pressed="false">☐ Inclure les éléments cochés</button>
+    </div>
+    <div class="barre partage">
+      <button id="vers-whatsapp">💬 WhatsApp</button>
+      <button id="vers-email">✉ E-mail</button>
+      <button id="copier">📋 Copier</button>
+      <button id="fermer-partage">Annuler</button>
+    </div>
+    <p class="vide">WhatsApp ou le courrier s'ouvre avec la liste écrite : choisissez le contact,
+      puis envoyez. « Copier » : collez la liste où vous voulez (SMS, autre messagerie…).</p>
   </section>
 
   <section id="vue-formulaire" hidden>
@@ -281,6 +301,7 @@ function dessinerListe() {
   $("nom-liste").textContent = (l.chemin.includes("/") ? l.chemin.split("/")[0] + " › " : "") + l.nom;
   const faits = l.elements.filter((e) => e.fait).length;
   $("bouton-vider").disabled = !faits;
+  $("bouton-partager").disabled = !l.elements.length;
   // « Terminés en bas » n'a de sens que si une note cochée est au-dessus d'une non cochée.
   const premierNonFait = l.elements.map((e) => e.fait).lastIndexOf(false);
   $("bouton-trier").disabled = !l.elements.slice(0, premierNonFait).some((e) => e.fait);
@@ -333,6 +354,7 @@ function montrer(vue) {
   $("vue-notes").hidden = vue !== "notes";
   $("vue-question").hidden = vue !== "question";
   $("vue-formulaire").hidden = vue !== "formulaire";
+  $("vue-partage").hidden = vue !== "partage";
   // Pendant une question ou un formulaire, rien d'autre à regarder par erreur.
   for (const a of document.querySelectorAll(".entete a, #bouton-nouvelle")) a.hidden = vue !== "notes";
   if (vue === "notes") { $("titre").textContent = "Notes"; etat.signature = ""; relever(); }
@@ -406,6 +428,46 @@ async function vider() {
   montrer("notes");
   await action("/notes/vider", { chemin });
   relever();
+}
+
+// ------------------------------------------------------------------ partage
+let partage = { avecFaits: false, texte: "" };
+
+async function ouvrirPartage(avecFaits) {
+  partage.avecFaits = avecFaits;
+  const b = $("avec-faits");
+  b.textContent = (avecFaits ? "☑" : "☐") + " Inclure les éléments cochés";
+  b.setAttribute("aria-pressed", avecFaits ? "true" : "false");
+  b.className = avecFaits ? "choisi" : "";
+  let r;
+  try {
+    r = await lire("/notes/partage?chemin=" + encodeURIComponent(etat.liste.chemin) + "&faits=" + (avecFaits ? 1 : 0));
+  } catch (e) { r = { ok: false, reponse: "Nestor ne répond pas." }; }
+  partage.texte = r.ok ? r.texte : "";
+  $("apercu").textContent = r.ok ? r.texte : (r.reponse || "Échec.");
+  for (const id of ["vers-whatsapp", "vers-email", "copier"]) $(id).disabled = !r.ok;
+  $("titre").textContent = "Partager « " + etat.liste.nom + " »";
+  if (etat.vue !== "partage") { message(""); montrer("partage"); }
+}
+
+async function partagerVers(canal) {
+  const r = await action("/notes/partager", { chemin: etat.liste.chemin, canal, faits: partage.avecFaits });
+  if (r.ok) montrer("notes");
+}
+
+async function copier() {
+  try {
+    await navigator.clipboard.writeText(partage.texte);
+  } catch (e) {
+    // Repli : sélection d'un champ caché, puis la commande « copier » du navigateur.
+    const champ = Object.assign(document.createElement("textarea"), { value: partage.texte });
+    document.body.append(champ);
+    champ.select();
+    document.execCommand("copy");
+    champ.remove();
+  }
+  montrer("notes");
+  message("Liste copiée : collez-la où vous voulez.", true);
 }
 
 // ------------------------------------------------------------------ formulaire
@@ -483,6 +545,12 @@ $("form-ajout").addEventListener("submit", ajouter);
 $("bouton-type").addEventListener("click", changerType);
 $("bouton-trier").addEventListener("click", trier);
 $("bouton-vider").addEventListener("click", demanderVider);
+$("bouton-partager").addEventListener("click", () => ouvrirPartage(false));
+$("avec-faits").addEventListener("click", () => ouvrirPartage(!partage.avecFaits));
+$("vers-whatsapp").addEventListener("click", () => partagerVers("whatsapp"));
+$("vers-email").addEventListener("click", () => partagerVers("email"));
+$("copier").addEventListener("click", copier);
+$("fermer-partage").addEventListener("click", () => { message(""); montrer("notes"); });
 $("bouton-modifier").addEventListener("click", () => formulaire("modifier"));
 $("bouton-nouvelle").addEventListener("click", () => formulaire("nouvelle"));
 $("oui").addEventListener("click", vider);

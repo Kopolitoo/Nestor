@@ -108,3 +108,64 @@ def test_sans_carnet(tmp_path):
     a = Assistant(m, None, ouvrir=lambda u: None)
     assert a.phrase("allume la télé").ok
     assert not a.phrase("ajoute du pain à la liste des courses").ok
+
+
+# ------------------------------------------------------------------ partage
+def test_texte_partage(a):
+    for t in ("du pain", "café", "Idée\nsuite de l'idée"):
+        a.carnet.ajouter("Courses", t)
+    e = a.carnet.lire("Courses")["elements"][1]
+    a.carnet.cocher("Courses", e["ligne"], e["texte"], True)
+    assert a.carnet.texte_partage("Courses")["texte"] == \
+        "*Courses*\n• du pain\n• Idée\n   suite de l'idée"
+    assert a.carnet.texte_partage("Courses", avec_faits=True)["texte"] == \
+        "*Courses*\n• du pain\n✓ ~café~\n• Idée\n   suite de l'idée"
+
+
+def test_partage_liste_vide_refuse(a):
+    r = a.phrase("partage la liste des courses")
+    assert not r.ok and r.reponse == "La liste « Courses » est vide."
+    assert a.ouverts == []
+
+
+@pytest.mark.parametrize("phrase,debut", [
+    ("partage la liste des courses", "whatsapp://send?text=%2ACourses%2A%0A%E2%80%A2%20du%20pain"),
+    ("Nestor, envoie les courses à Marie par WhatsApp", "whatsapp://send?text=%2ACourses%2A"),
+    ("envoie la liste des courses par mail", "mailto:?subject=Courses&body=%2ACourses%2A%0D%0A"),
+])
+def test_partager_a_la_voix(a, phrase, debut):
+    a.carnet.ajouter("Courses", "du pain")
+    r = a.phrase(phrase)
+    assert r.ok, r.reponse
+    assert a.ouverts[-1].startswith(debut)
+
+
+def test_partager_liste_inconnue_va_a_la_domotique(a):
+    r = a.phrase("partage la liste des vacances")
+    assert not r.ok and a.ouverts == []
+
+
+def test_serveur_partage(tmp_path):
+    import http.client, json, threading
+    ouverts = []
+    m = Maison(faux.CONFIG, faux.fabrique_appareil, faux.fabrique_imprimante)
+    carnet = Carnet(tmp_path / "Notes")
+    carnet.ajouter("Courses", "du pain")
+    from nestor.serveur import creer_serveur
+    s = creer_serveur(m, 0, carnet=carnet, assistant=Assistant(m, carnet, ouvrir=ouverts.append))
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    try:
+        c = http.client.HTTPConnection("127.0.0.1", s.server_address[1], timeout=5)
+        c.request("GET", "/notes/partage?chemin=Courses")
+        r = json.loads(c.getresponse().read())
+        assert r["texte"] == "*Courses*\n• du pain"
+        c.request("POST", "/notes/partager", body=json.dumps({"chemin": "Courses", "canal": "email"}),
+                  headers={"X-Nestor": "1", "Content-Type": "application/json"})
+        r = json.loads(c.getresponse().read())
+        assert r["ok"] and ouverts[-1].startswith("mailto:?subject=Courses")
+        c.request("POST", "/notes/partager", body=json.dumps({"chemin": "Courses", "canal": "pigeon"}),
+                  headers={"X-Nestor": "1", "Content-Type": "application/json"})
+        assert json.loads(c.getresponse().read())["ok"] is False
+    finally:
+        s.shutdown()
+        s.server_close()

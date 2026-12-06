@@ -51,6 +51,7 @@ Prunel (regard)  ─┼─►  Nestor (http://127.0.0.1:8765)  ─►  prises et
 | « crée une liste appelée Cartons (dans le groupe Déménagement) » | crée une liste |
 | « crée une liste » | demande « Comment voulez-vous appeler la nouvelle liste ? » |
 | « montre la liste des courses », « ouvre les notes » | ouvre la page des notes |
+| « partage la liste des courses », « envoie les courses par mail » | ouvre WhatsApp (ou un courrier) avec la liste écrite |
 | « ajoute une tâche » | demande son nom, puis le rappel (noté dans la liste Tâches ; il ne sonne pas encore) |
 
 Questions de suivi : la réponse contient `question` et `attente: "texte"` ; la phrase suivante
@@ -81,7 +82,10 @@ le regard ; thème sombre.
   en gras). **« ⇅ Terminés en bas »** range les éléments cochés en bas. « Effacer les cochés »
   demande Oui / Non. **« ✎ Renommer / déplacer »** change le nom de la liste et/ou son groupe ;
   le **✎** à côté d'un groupe le renomme. « Nouvelle liste » : un nom, puis un groupe (aucun,
-  existant, ou nouveau). Une longue liste défile (molette, ou gros boutons ▲ Remonter /
+  existant, ou nouveau). **« ↗ Partager »** montre le message, avec ou sans les éléments
+  cochés, puis : **WhatsApp** (WhatsApp Desktop s'ouvre avec la liste écrite : on choisit le
+  contact et on envoie), **E-mail** (nouveau courrier) ou **Copier** (presse-papiers, pour une
+  autre messagerie). Une longue liste défile (molette, ou gros boutons ▲ Remonter /
   ▼ Descendre). La page relit les listes toutes les 5 s (une note ajoutée à la voix, ou un
   fichier modifié à la main, apparaît seule). `/notes#Courses` ouvre une liste.
 - http://127.0.0.1:8765/reglages : la page des **réglages**, pour ne plus modifier le
@@ -172,7 +176,10 @@ Adresses : `GET /notes/listes`, `GET /notes/liste?chemin=Projets/Vocea`,
 `POST /notes/ajouter {chemin, texte}`, `/notes/cocher {chemin, ligne, texte, fait}`,
 `/notes/supprimer {chemin, ligne, texte}`, `/notes/vider {chemin}`, `/notes/creer {nom, groupe}`,
 `/notes/trier {chemin, ordre: "faits_en_bas"}`, `/notes/renommer {chemin, nom, groupe}`,
-`/notes/renommer-groupe {groupe, nom}`.
+`/notes/renommer-groupe {groupe, nom}`, `GET /notes/partage?chemin=…&faits=1` (texte du message),
+`POST /notes/partager {chemin, canal: "whatsapp"|"email", faits}` (Nestor ouvre le lien
+`whatsapp://send?text=…` ou `mailto:` lui-même : pas de question « Ouvrir l'application ? »
+du navigateur).
 
 ## Historique de consommation
 
@@ -219,11 +226,11 @@ Fait :
     groupe, notes sur plusieurs lignes.~~
 14. ~~Vocea : mot-clé « Nestor » (la phrase entière va à Nestor), créer / montrer une liste,
     ajouter une note, ajouter une tâche ; questions de suivi (Vocea PR #30).~~
+15. ~~Partage d'une liste : WhatsApp, e-mail, copier (page et voix).~~
 8. ~~Page web de réglages : compte Tuya, ajout des appareils, pièces, prise mère,
    protections, édition des appareils.~~ D'autres marques et protocoles un jour.
 
 À faire (assistant) :
-15. **Partage** d'une liste par WhatsApp (lien qui ouvre WhatsApp avec la liste écrite).
 16. **Tâches et rappels** synchronisés avec Google Tasks (visibles dans Google Agenda),
     facultatif.
 17. **Agenda** local, synchronisé dans les deux sens avec Google Agenda, facultatif.
