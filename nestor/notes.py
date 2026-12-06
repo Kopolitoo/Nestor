@@ -214,9 +214,15 @@ class Carnet:
     def trouver_liste(self, nom_dit: str) -> str | None:
         """Le chemin d'une liste à partir d'un nom dit (« les courses », « Vocea »)."""
         voulu = normaliser(nom_dit)
-        for article in ("les ", "la ", "le ", "l ", "mes ", "ma ", "mon "):
-            if voulu.startswith(article):
-                voulu = voulu[len(article):]
+        # « la liste des courses », « ma liste de courses », « mes idées » -> « courses », « idées »
+        debuts = ("moi ", "la liste ", "ma liste ", "liste ", "les ", "la ", "le ", "l ", "mes ",
+                  "ma ", "mon ", "des ", "de la ", "de ", "du ", "d ", "aux ", "au ", "groupe ")
+        avant = None
+        while avant != voulu:
+            avant = voulu
+            for debut in debuts:
+                if voulu.startswith(debut):
+                    voulu = voulu[len(debut):]
         if not voulu:
             return None
         listes = self.listes()

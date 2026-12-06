@@ -14,6 +14,9 @@ Adresses (réponses en JSON) :
                                          corps : {"valeur": …, "confirme": false}
   GET  /imprimantes/<nom>             -> état de l'imprimante
   POST /phrase                        -> corps : {"texte": "allume la lumière", "confirme": false}
+                                         (notes aussi : « ajoute du pain à la liste des courses »)
+  POST /reponse                       -> {"texte"} : réponse à la question posée (réponse d'une
+                                         phrase avec "question" et "attente": "texte")
   POST /comprendre                    -> {"compris": bool, "intention"} SANS rien exécuter
   GET  /listes                        -> noms des appareils, ampoules, imprimantes, couleurs
   GET  /historique                    -> page web : graphiques de la consommation des prises
@@ -59,6 +62,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from . import __version__
+from .assistant import Assistant
 from .maison import Maison
 from .notes import Carnet, RefusNote
 from .reglages import RefusReglage, Reglages
@@ -79,8 +83,13 @@ DUREE_MAX_S = 400 * 86400
 
 def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                   reglages: Reglages | None = None,
-                  carnet: Carnet | None = None) -> ThreadingHTTPServer:
-    """`reglages`, `carnet` : None = page désactivée (tests qui n'en ont pas besoin)."""
+                  carnet: Carnet | None = None,
+                  assistant: Assistant | None = None) -> ThreadingHTTPServer:
+    """`reglages`, `carnet` : None = page désactivée (tests qui n'en ont pas besoin).
+    `assistant` : comprend les phrases (notes, puis domotique) ; créé ici s'il manque."""
+    if assistant is None:
+        assistant = Assistant(maison, carnet)
+
     class Gestionnaire(BaseHTTPRequestHandler):
         server_version = f"Nestor/{__version__}"
 
@@ -315,10 +324,13 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
             p = self._chemin()
             if p == ["phrase"]:
                 texte = str(corps.get("texte") or "")
-                return self._json(200, maison.phrase(texte, confirme).en_dict())
+                return self._json(200, assistant.phrase(texte, confirme).en_dict())
+            if p == ["reponse"]:
+                texte = str(corps.get("texte") or "")
+                return self._json(200, assistant.repondre(texte).en_dict())
             if p == ["comprendre"]:
                 texte = str(corps.get("texte") or "")
-                return self._json(200, {"ok": True, **maison.comprendre(texte)})
+                return self._json(200, {"ok": True, **assistant.comprendre(texte)})
             if len(p) == 3 and p[0] == "appareils":
                 if maison.trouver(p[1]) is None:
                     return self._json(404, {"ok": False, "reponse": "Appareil inconnu."})
