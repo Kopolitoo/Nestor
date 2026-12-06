@@ -22,6 +22,11 @@ Rappel : à la fin de la première ligne, « ⏰ AAAA-MM-JJ HH:MM » (lisible, e
 d'autres outils de notes) :
 
     - [ ] Appeler le déménageur ⏰ 2026-12-07 10:00
+
+Une tâche copiée dans Google Tasks garde son identifiant Google en commentaire, invisible dans
+la page et dans tout lecteur Markdown :
+
+    - [ ] Appeler le déménageur ⏰ 2026-12-07 10:00 <!--gt:MTIzNDU2-->
 """
 
 from __future__ import annotations
@@ -48,6 +53,25 @@ _SUITE = re.compile(r"^(?: {2,}|\t)(\S.*)$")      # ligne suivante d'une note lo
 _INTERDITS_NOM = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _RAPPEL = re.compile(r"\s*⏰\s*(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2}))?\s*$")
 FORMAT_RAPPEL = "%Y-%m-%d %H:%M"
+_ID_GOOGLE = re.compile(r"\s*<!--gt:([A-Za-z0-9_-]+)-->\s*$")
+
+
+def _separer(premiere: str) -> tuple[str, datetime | None, str | None]:
+    """Première ligne -> (texte, rappel, identifiant Google)."""
+    gid = None
+    m = _ID_GOOGLE.search(premiere)
+    if m:
+        gid, premiere = m.group(1), premiere[:m.start()].rstrip()
+    texte, rappel = _separer_rappel(premiere)
+    return texte, rappel, gid
+
+
+def _premiere_ligne(texte: str, rappel: datetime | None, gid: str | None) -> str:
+    if rappel is not None:
+        texte += f" ⏰ {rappel.strftime(FORMAT_RAPPEL)}"
+    if gid:
+        texte += f" <!--gt:{gid}-->"
+    return texte
 
 
 def _separer_rappel(premiere: str) -> tuple[str, datetime | None]:
@@ -107,6 +131,7 @@ class Element:
     fait: bool
     fin: int = -1       # dernière ligne de la note (= ligne pour une note d'une ligne)
     rappel: datetime | None = None
+    gid: str | None = None      # identifiant de la tâche Google (synchronisation)
 
     def en_dict(self) -> dict:
         d = {"ligne": self.ligne, "texte": self.texte, "fait": self.fait}
@@ -187,7 +212,7 @@ class Carnet:
             if not (m and m.group(3).strip()):
                 i += 1
                 continue
-            premiere, rappel = _separer_rappel(m.group(3).strip())
+            premiere, rappel, gid = _separer(m.group(3).strip())
             morceaux = [premiere]
             j = i + 1
             while j < len(lignes) and not _ELEMENT.match(lignes[j]):
@@ -196,17 +221,17 @@ class Carnet:
                     break
                 morceaux.append(suite.group(1).strip())
                 j += 1
-            elements.append(Element(i, "\n".join(morceaux), m.group(2) != " ", j - 1, rappel))
+            elements.append(Element(i, "\n".join(morceaux), m.group(2) != " ", j - 1, rappel,
+                                    gid))
             i = j
         return elements
 
     @staticmethod
     def _bloc(texte: str, fait: bool, retrait: str = "",
-              rappel: datetime | None = None) -> list[str]:
+              rappel: datetime | None = None, gid: str | None = None) -> list[str]:
         """Les lignes du fichier pour une note (la suite décalée de deux espaces)."""
         premiere, *suite = texte.split("\n")
-        if rappel is not None:
-            premiere += f" ⏰ {rappel.strftime(FORMAT_RAPPEL)}"
+        premiere = _premiere_ligne(premiere, rappel, gid)
         return ([f"{retrait}- [{'x' if fait else ' '}] {premiere}"]
                 + [f"{retrait}  {l}" for l in suite])
 
@@ -328,9 +353,7 @@ class Carnet:
             lignes, fin = self._lire_lignes(f)
             e = self._element(lignes, int(ligne), texte)
             m = _ELEMENT.match(lignes[e.ligne])
-            premiere = _separer_rappel(m.group(3).strip())[0]
-            if rappel is not None:
-                premiere += f" ⏰ {rappel.strftime(FORMAT_RAPPEL)}"
+            premiere = _premiere_ligne(_separer(m.group(3).strip())[0], rappel, e.gid)
             lignes[e.ligne] = f"{m.group(1)}- [{m.group(2)}] {premiere}"
             self._ecrire_lignes(f, lignes, fin)
         return {"ligne": e.ligne, "texte": e.texte,
@@ -358,6 +381,59 @@ class Carnet:
         if rappel is not None:
             r["rappel"] = rappel.strftime(FORMAT_RAPPEL)
         return r
+
+    # ------------------------------------------------------------ synchronisation
+    def elements(self, chemin: str) -> list[Element]:
+        """Les éléments complets (avec l'identifiant Google), pour la synchronisation."""
+        return self._elements(self._lire_lignes(self._fichier(chemin))[0])
+
+    def appliquer_synchro(self, chemin: str, modifs: dict, nouveaux: list[dict],
+                          identifiants: list[tuple[int, str, str]]) -> None:
+        """Ce que la synchronisation change ici, en une seule écriture :
+        - modifs : {gid: None (supprimé) ou {texte, fait, rappel}} ;
+        - nouveaux : [{texte, fait, rappel, gid}] ajoutés à la fin ;
+        - identifiants : [(ligne, texte, gid)] à noter sur les éléments envoyés à Google.
+        Le fichier est relu sous le verrou : une modification faite entre-temps est gardée."""
+        if not (modifs or nouveaux or identifiants):
+            return
+        with self._verrou:
+            f = self._fichier(chemin)
+            lignes, fin = self._lire_lignes(f)
+            elements = self._elements(lignes)
+            nouveaux_gid: dict[int, str] = {}
+            for ligne, texte, gid in identifiants:
+                candidats = [e for e in elements if e.gid is None and e.texte == texte
+                             and e.ligne not in nouveaux_gid]
+                e = next((e for e in candidats if e.ligne == ligne), None) or \
+                    (candidats[0] if candidats else None)
+                if e is not None:
+                    nouveaux_gid[e.ligne] = gid
+            for e in reversed(elements):             # de la fin : les numéros restent justes
+                retrait = _ELEMENT.match(lignes[e.ligne]).group(1)
+                if e.gid and e.gid in modifs:
+                    m = modifs[e.gid]
+                    bloc = [] if m is None else self._bloc(
+                        m["texte"], m["fait"], retrait, m.get("rappel"), e.gid)
+                elif e.ligne in nouveaux_gid:
+                    bloc = self._bloc(e.texte, e.fait, retrait, e.rappel, nouveaux_gid[e.ligne])
+                else:
+                    continue
+                lignes[e.ligne:e.fin + 1] = bloc
+            if nouveaux:
+                restants = self._elements(lignes)
+                if restants:
+                    position = restants[-1].fin + 1
+                else:
+                    while lignes and not lignes[-1].strip():
+                        lignes.pop()
+                    lignes.append("")
+                    position = len(lignes)
+                bloc = [l for n in nouveaux
+                        for l in self._bloc(n["texte"], n["fait"], "", n.get("rappel"), n["gid"])]
+                lignes[position:position] = bloc
+            if lignes and lignes[-1] != "":
+                lignes.append("")
+            self._ecrire_lignes(f, lignes, fin)
 
     def _element(self, lignes: list[str], ligne: int, texte: str) -> Element:
         for e in self._elements(lignes):

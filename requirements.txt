@@ -3,3 +3,6 @@ tuya-device-sharing-sdk>=0.2.15
 qrcode[pil]
 pyyaml
 pytest
+google-auth>=2.30
+google-auth-oauthlib>=1.2
+requests

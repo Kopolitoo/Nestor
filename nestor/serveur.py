@@ -41,6 +41,8 @@ Adresses (réponses en JSON) :
        /notes/renommer-groupe {groupe, nom}
   GET  /notes/partage?chemin=<chemin>&faits=1 -> le texte à partager (faits=1 : avec les cochés)
   POST /notes/partager {chemin, canal: "whatsapp"|"email", faits} -> ouvre WhatsApp / le courrier
+  GET  /google/etat                   -> {client, connecte, connexion_en_cours, erreur, derniere}
+  POST /google/connecter, /google/synchroniser, /google/deconnecter  (Google Tasks, facultatif)
   POST /reglages/tuya/qr {code}, /reglages/tuya/annuler, /reglages/tuya/ajouter {ref}
   POST /reglages/chercher             -> cherche sur le réseau local (sans le nuage) les
                                          appareils qui ne répondent pas ; suivi : /reglages/tuya
@@ -87,9 +89,11 @@ DUREE_MAX_S = 400 * 86400
 def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                   reglages: Reglages | None = None,
                   carnet: Carnet | None = None,
-                  assistant: Assistant | None = None) -> ThreadingHTTPServer:
+                  assistant: Assistant | None = None,
+                  google=None) -> ThreadingHTTPServer:
     """`reglages`, `carnet` : None = page désactivée (tests qui n'en ont pas besoin).
-    `assistant` : comprend les phrases (notes, puis domotique) ; créé ici s'il manque."""
+    `assistant` : comprend les phrases (notes, puis domotique) ; créé ici s'il manque.
+    `google` : synchro Google Tasks (google_taches.Google), facultative."""
     if assistant is None:
         assistant = Assistant(maison, carnet)
 
@@ -277,6 +281,33 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                                         "Fichier des notes inaccessible, voir le journal de Nestor."})
             return self._json(404, {"ok": False, "reponse": "Adresse inconnue."})
 
+        def _google(self, p: list[str], methode: str):
+            if google is None:
+                return self._json(503, {"ok": False, "reponse": "Google désactivé."})
+            try:
+                if methode == "GET" and p == ["google", "etat"]:
+                    return self._json(200, {"ok": True, **google.resume()})
+                if methode == "POST" and p == ["google", "connecter"]:
+                    google.connecter()
+                    return self._json(200, {"ok": True, "reponse":
+                                            "Page de Google ouverte dans le navigateur : "
+                                            "choisissez votre compte et autorisez Nestor."})
+                if methode == "POST" and p == ["google", "synchroniser"]:
+                    c = google.synchroniser()
+                    return self._json(200, {"ok": True, **c, "reponse":
+                                            f"Synchronisé : {c['vers_google']} vers Google, "
+                                            f"{c['depuis_google']} depuis Google."})
+                if methode == "POST" and p == ["google", "deconnecter"]:
+                    google.deconnecter()
+                    return self._json(200, {"ok": True, "reponse": "Nestor est déconnecté de Google."})
+            except RefusNote as e:
+                return self._json(200, {"ok": False, "reponse": str(e)})
+            except Exception:
+                log.exception("Google")
+                return self._json(200, {"ok": False, "reponse": google.erreur or
+                                        "Synchro Google impossible, voir le journal de Nestor."})
+            return self._json(404, {"ok": False, "reponse": "Adresse inconnue."})
+
         def _chemin(self) -> list[str]:
             return [unquote(p) for p in urlparse(self.path).path.split("/") if p]
 
@@ -306,6 +337,8 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                 return self._notes_get(p)
             if p and p[0] == "reglages":
                 return self._reglages_get(p)
+            if p and p[0] == "google":
+                return self._google(p, "GET")
             if p == ["sante"]:
                 return self._json(200, {"ok": True, "version": __version__})
             if p == ["etat"]:
@@ -360,7 +393,11 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
             if p and p[0] == "reglages":
                 return self._reglages_post(p, corps)
             if p and p[0] == "notes":
+                if google is not None:
+                    google.synchroniser_bientot()   # la copie Google suit sans attendre
                 return self._notes_post(p, corps)
+            if p and p[0] == "google":
+                return self._google(p, "POST")
             if len(p) == 3 and p[0] == "imprimantes" and p[2] == "etat":
                 return self._json(200, maison.executer("impression", p[1]).en_dict())
             return self._json(404, {"ok": False, "reponse": "Adresse inconnue."})

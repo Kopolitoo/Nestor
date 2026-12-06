@@ -1,0 +1,354 @@
+"""Synchronisation facultative avec Google Tasks (dans les deux sens).
+
+Les notes restent la référence et tout marche sans Internet : Google n'est qu'une copie, qu'on
+peut couper. Fichiers, dans `Documents\\Nestor` (jamais dans le dépôt) :
+
+    client_secret_….json     l'identifiant OAuth « application de bureau » (créé par
+                             l'utilisateur dans Google Cloud)
+    google_jeton.json        l'accès donné par l'utilisateur (secret : ne pas partager)
+    google_synchro.json      les listes synchronisées et l'état de la dernière synchro
+
+Par défaut, la liste « Tâches » de Nestor va dans la liste principale de Google
+(« Mes tâches »), visible aussi dans Google Agenda.
+
+Synchronisation d'une liste : chaque tâche garde son identifiant Google dans la note
+(`<!--gt:ID-->`). On compare la note, la tâche Google et leur état à la dernière synchro
+(« instantané ») pour savoir qui a changé :
+- changée d'un seul côté : recopiée de l'autre ;
+- changée des deux côtés : la note de Nestor gagne (local d'abord) ;
+- supprimée d'un côté : supprimée de l'autre ;
+- nouvelle d'un côté : ajoutée de l'autre.
+Google ne garde que le JOUR de l'échéance : l'heure du rappel reste dans Nestor.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import threading
+import time
+from datetime import datetime
+from pathlib import Path
+
+from .dates import HEURE_PAR_DEFAUT
+from .notes import Carnet, RefusNote
+
+log = logging.getLogger("nestor.google")
+
+PORTEE = ["https://www.googleapis.com/auth/tasks"]
+API = "https://tasks.googleapis.com/tasks/v1"
+INTERVALLE_S = 300            # synchro complète toutes les 5 minutes
+VERIFICATION_S = 30           # et dès qu'une liste synchronisée change ici
+LISTES_PAR_DEFAUT = {"Tâches": "@default"}
+
+
+class ErreurGoogle(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- l'API Google Tasks
+class ApiTaches:
+    """Les quelques appels utiles de l'API Google Tasks (REST)."""
+
+    def __init__(self, session) -> None:
+        self.session = session          # google.auth.transport.requests.AuthorizedSession
+
+    def _appel(self, methode: str, chemin: str, **kw):
+        r = self.session.request(methode, API + chemin, timeout=30, **kw)
+        if r.status_code == 404 and methode == "DELETE":
+            return None                 # déjà supprimée
+        if r.status_code >= 400:
+            raise ErreurGoogle(f"Google Tasks {methode} {chemin} : {r.status_code} {r.text[:200]}")
+        return r.json() if r.content else None
+
+    def liste(self, liste_id: str) -> dict:
+        return self._appel("GET", f"/users/@me/lists/{liste_id}")
+
+    def taches(self, liste_id: str) -> list[dict]:
+        out, jeton = [], None
+        while True:
+            params = {"maxResults": 100, "showCompleted": "true", "showHidden": "true"}
+            if jeton:
+                params["pageToken"] = jeton
+            r = self._appel("GET", f"/lists/{liste_id}/tasks", params=params)
+            out += r.get("items", [])
+            jeton = r.get("nextPageToken")
+            if not jeton:
+                return out
+
+    def inserer(self, liste_id: str, corps: dict) -> dict:
+        return self._appel("POST", f"/lists/{liste_id}/tasks", json=corps)
+
+    def modifier(self, liste_id: str, tache_id: str, corps: dict) -> dict:
+        return self._appel("PATCH", f"/lists/{liste_id}/tasks/{tache_id}", json=corps)
+
+    def supprimer(self, liste_id: str, tache_id: str) -> None:
+        self._appel("DELETE", f"/lists/{liste_id}/tasks/{tache_id}")
+
+
+# ---------------------------------------------------------------- conversions
+def etat_note(e) -> dict:
+    """Une note de Nestor, vue comme Google la verrait."""
+    titre, _, notes = e.texte.partition("\n")
+    return {"titre": titre, "notes": notes, "fait": e.fait,
+            "jour": e.rappel.strftime("%Y-%m-%d") if e.rappel else None}
+
+
+def etat_google(t: dict) -> dict:
+    return {"titre": (t.get("title") or "").strip(), "notes": (t.get("notes") or "").strip(),
+            "fait": t.get("status") == "completed",
+            "jour": (t.get("due") or "")[:10] or None}
+
+
+def corps_google(etat: dict) -> dict:
+    corps = {"title": etat["titre"], "notes": etat["notes"] or None,
+             "status": "completed" if etat["fait"] else "needsAction",
+             "due": f"{etat['jour']}T00:00:00.000Z" if etat["jour"] else None}
+    if not etat["fait"]:
+        corps["completed"] = None
+    return corps
+
+
+def vers_note(etat: dict, ancien_rappel: datetime | None = None) -> dict:
+    """Une tâche Google -> note de Nestor ; l'heure du rappel est gardée si le jour est le même
+    (Google n'a pas d'heure), sinon 9 h."""
+    texte = etat["titre"] + (f"\n{etat['notes']}" if etat["notes"] else "")
+    rappel = None
+    if etat["jour"]:
+        jour = datetime.strptime(etat["jour"], "%Y-%m-%d").date()
+        heure = ancien_rappel.time() if ancien_rappel else HEURE_PAR_DEFAUT
+        rappel = datetime.combine(jour, heure)
+    return {"texte": texte or "(sans titre)", "fait": etat["fait"], "rappel": rappel}
+
+
+def synchroniser_liste(carnet: Carnet, chemin: str, api: ApiTaches, liste_id: str,
+                       instantane: dict) -> tuple[dict, dict]:
+    """Synchronise une liste ; renvoie (nouvel instantané, compte des changements)."""
+    compte = {"vers_google": 0, "depuis_google": 0}
+    locales = carnet.elements(chemin)
+    distantes = {t["id"]: t for t in api.taches(liste_id) if not t.get("deleted")}
+    nouvel: dict[str, dict] = {}
+    modifs: dict[str, dict | None] = {}
+    identifiants: list[tuple[int, str, str]] = []
+    vus: set[str] = set()
+
+    def envoyer(e, etat):
+        t = api.inserer(liste_id, {k: v for k, v in corps_google(etat).items() if v is not None})
+        identifiants.append((e.ligne, e.texte, t["id"]))
+        nouvel[t["id"]] = etat
+        vus.add(t["id"])
+        compte["vers_google"] += 1
+
+    for e in locales:
+        L = etat_note(e)
+        if not e.gid or e.gid in vus:
+            envoyer(e, L)
+            continue
+        vus.add(e.gid)
+        S, T = instantane.get(e.gid), distantes.get(e.gid)
+        if T is None:
+            if S is not None:                       # supprimée dans Google
+                modifs[e.gid] = None
+                compte["depuis_google"] += 1
+            else:                                   # identifiant inconnu : on la renvoie
+                envoyer(e, L)
+            continue
+        G = etat_google(T)
+        if L == G:
+            nouvel[e.gid] = L
+        elif S is not None and L == S:              # changée dans Google seulement
+            modifs[e.gid] = vers_note(G, e.rappel)
+            nouvel[e.gid] = G
+            compte["depuis_google"] += 1
+        else:                                       # changée ici (ou des deux côtés) : ici gagne
+            api.modifier(liste_id, e.gid, corps_google(L))
+            nouvel[e.gid] = L
+            compte["vers_google"] += 1
+
+    nouveaux = []
+    for gid, T in distantes.items():
+        if gid in vus:
+            continue
+        if gid in instantane:                       # supprimée ici
+            api.supprimer(liste_id, gid)
+            compte["vers_google"] += 1
+        else:                                       # nouvelle dans Google
+            G = etat_google(T)
+            if (not G["titre"] and not G["notes"]) or G["fait"]:
+                continue        # vide (en cours de saisie) ou déjà terminée : pas d'archives ici
+            nouveaux.append({**vers_note(G), "gid": gid})
+            nouvel[gid] = G
+            compte["depuis_google"] += 1
+
+    carnet.appliquer_synchro(chemin, modifs, nouveaux, identifiants)
+    return nouvel, compte
+
+
+# ---------------------------------------------------------------- le service
+class Google:
+    """Connexion, état et fil de synchronisation."""
+
+    def __init__(self, carnet: Carnet, dossier: Path | None = None, fabrique_api=None) -> None:
+        self.carnet = carnet
+        self.dossier = Path(dossier) if dossier else carnet.racine.parent
+        self.jeton = self.dossier / "google_jeton.json"
+        self.fichier_etat = self.dossier / "google_synchro.json"
+        self._fabrique_api = fabrique_api or self._api_reelle
+        self._verrou = threading.Lock()
+        self._arret = threading.Event()
+        self._reveil = threading.Event()
+        self.connexion_en_cours = False
+        self.erreur = ""
+        self.derniere = ""                          # heure de la dernière synchro réussie
+        self._dates_fichiers: dict[str, float] = {}
+        self.etat = self._charger_etat()
+
+    # ------------------------------------------------------------ fichiers
+    def client(self) -> Path | None:
+        for f in sorted(self.dossier.glob("client_secret*.json")):
+            return f
+        return None
+
+    def _charger_etat(self) -> dict:
+        try:
+            etat = json.loads(self.fichier_etat.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            etat = {}
+        etat.setdefault("listes", {c: {"google": g, "instantane": {}}
+                                   for c, g in LISTES_PAR_DEFAUT.items()})
+        return etat
+
+    def _enregistrer_etat(self) -> None:
+        tmp = self.fichier_etat.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.etat, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.replace(self.fichier_etat)
+
+    def connecte(self) -> bool:
+        return self.jeton.is_file()
+
+    def resume(self) -> dict:
+        return {"client": self.client() is not None, "connecte": self.connecte(),
+                "connexion_en_cours": self.connexion_en_cours, "erreur": self.erreur,
+                "derniere": self.derniere, "listes": sorted(self.etat["listes"])}
+
+    # ------------------------------------------------------------ connexion
+    def connecter(self) -> None:
+        """Ouvre la page de Google dans le navigateur (dans un fil : on attend l'accord de
+        l'utilisateur jusqu'à 5 minutes)."""
+        client = self.client()
+        if client is None:
+            raise RefusNote("Fichier client_secret….json absent de Documents\\Nestor.")
+        if self.connexion_en_cours:
+            return
+        self.connexion_en_cours = True
+        self.erreur = ""
+
+        def attendre():
+            try:
+                from google_auth_oauthlib.flow import InstalledAppFlow
+                flux = InstalledAppFlow.from_client_secrets_file(str(client), PORTEE)
+                acces = flux.run_local_server(
+                    host="127.0.0.1", port=0, open_browser=True, timeout_seconds=300,
+                    authorization_prompt_message="",
+                    success_message="Nestor est connecté à Google Tasks. "
+                                    "Vous pouvez fermer cette page.")
+                self.jeton.write_text(acces.to_json(), encoding="utf-8")
+                log.info("Connecté à Google Tasks")
+                self.synchroniser_bientot()
+            except Exception as ex:                 # refus, délai dépassé, réseau…
+                log.exception("Connexion à Google impossible")
+                self.erreur = f"Connexion à Google impossible ({type(ex).__name__})."
+            finally:
+                self.connexion_en_cours = False
+        threading.Thread(target=attendre, name="google-connexion", daemon=True).start()
+
+    def deconnecter(self) -> None:
+        with self._verrou:
+            self.jeton.unlink(missing_ok=True)
+            for x in self.etat["listes"].values():
+                x["instantane"] = {}
+            self._enregistrer_etat()
+        self.derniere = ""
+        log.info("Déconnecté de Google Tasks")
+
+    def _api_reelle(self) -> ApiTaches:
+        from google.auth.transport.requests import AuthorizedSession, Request
+        from google.oauth2.credentials import Credentials
+        acces = Credentials.from_authorized_user_file(str(self.jeton), PORTEE)
+        if not acces.valid:
+            acces.refresh(Request())
+            self.jeton.write_text(acces.to_json(), encoding="utf-8")
+        return ApiTaches(AuthorizedSession(acces))
+
+    # ------------------------------------------------------------ synchronisation
+    def synchroniser(self) -> dict:
+        """Synchronise toutes les listes choisies ; renvoie le compte des changements."""
+        if not self.connecte():
+            raise RefusNote("Pas connecté à Google.")
+        total = {"vers_google": 0, "depuis_google": 0}
+        with self._verrou:
+            try:
+                api = self._fabrique_api()
+                for chemin, x in self.etat["listes"].items():
+                    try:
+                        self.carnet.elements(chemin)
+                    except RefusNote:
+                        log.warning("Liste synchronisée introuvable : %s", chemin)
+                        continue
+                    if x["google"].startswith("@"):     # « @default » -> son vrai identifiant
+                        x["google"] = api.liste(x["google"])["id"]
+                    x["instantane"], compte = synchroniser_liste(
+                        self.carnet, chemin, api, x["google"], x["instantane"])
+                    self._enregistrer_etat()
+                    self._dates_fichiers[chemin] = self._date_fichier(chemin)
+                    for k in total:
+                        total[k] += compte[k]
+            except Exception as ex:
+                self.erreur = _message(ex)
+                raise
+        self.erreur = ""
+        self.derniere = datetime.now().strftime("%H:%M")
+        if any(total.values()):
+            log.info("Synchro Google : %s", total)
+        return total
+
+    def _date_fichier(self, chemin: str) -> float:
+        try:
+            return (self.carnet.racine / (chemin + ".md")).stat().st_mtime
+        except OSError:
+            return 0.0
+
+    def synchroniser_bientot(self) -> None:
+        self._reveil.set()
+
+    def demarrer(self) -> None:
+        threading.Thread(target=self._boucle, name="google", daemon=True).start()
+
+    def arreter(self) -> None:
+        self._arret.set()
+        self._reveil.set()
+
+    def _boucle(self) -> None:
+        derniere_complete = 0.0
+        while not self._arret.is_set():
+            if self.connecte():
+                change = any(self._date_fichier(c) != self._dates_fichiers.get(c)
+                             for c in self.etat["listes"])
+                if change or time.monotonic() - derniere_complete >= INTERVALLE_S \
+                        or self._reveil.is_set():
+                    self._reveil.clear()
+                    try:
+                        self.synchroniser()
+                    except Exception as ex:
+                        log.warning("Synchro Google impossible : %s", _message(ex))
+                    derniere_complete = time.monotonic()
+            self._reveil.wait(VERIFICATION_S)
+
+
+def _message(ex: Exception) -> str:
+    nom = type(ex).__name__
+    if nom == "RefreshError":
+        return "Google a retiré l'accès : reconnectez Nestor à Google."
+    if nom in ("ConnectionError", "Timeout", "ReadTimeout", "ConnectTimeout"):
+        return "Pas d'Internet : synchro Google remise à plus tard."
+    return f"Synchro Google impossible ({nom})."

@@ -189,6 +189,29 @@ Adresses : `GET /notes/listes`, `GET /notes/liste?chemin=Projets/Vocea`,
 `whatsapp://send?text=…` ou `mailto:` lui-même : pas de question « Ouvrir l'application ? »
 du navigateur).
 
+### Google Tasks (facultatif)
+
+La liste « Tâches » peut être copiée dans Google Tasks (liste « Mes tâches », visible aussi
+dans Google Agenda et sur le téléphone), dans les deux sens. Les notes restent la référence :
+sans Internet, ou une fois déconnecté, tout continue de marcher.
+
+1. Dans console.cloud.google.com : un projet, l'API **Google Tasks** activée, l'écran de
+   consentement (audience « Externe », publié « En production », sans validation : l'avertissement
+   « application non validée » ne s'affiche qu'à la connexion), un client OAuth
+   **« Application de bureau »**.
+2. Son fichier `client_secret_….json` dans `Documents\Nestor`.
+3. Page des notes : **☁ Connecter Google**, puis choisir son compte et autoriser Nestor.
+   L'accès est gardé dans `Documents\Nestor\google_jeton.json` (secret).
+
+Ensuite Nestor synchronise toutes les 5 minutes, et dès qu'une note change ici ; le bouton
+**☁ Google ✓ 21:40** synchronise tout de suite. Une tâche changée d'un seul côté est
+recopiée ; changée des deux côtés, Nestor gagne ; supprimée d'un côté, supprimée de l'autre.
+Les tâches déjà terminées dans Google ne sont pas rapatriées. Google ne garde que le jour de
+l'échéance : l'heure du rappel reste dans Nestor (une échéance posée dans Google donne un
+rappel à 9 h). Chaque note garde l'identifiant de sa tâche Google en commentaire
+(`<!--gt:…-->`), invisible sur la page. Code : `nestor/google_taches.py` ; adresses
+`GET /google/etat`, `POST /google/connecter`, `/google/synchroniser`, `/google/deconnecter`.
+
 ## Historique de consommation
 
 À chaque relevé (toutes les 15 s), Nestor enregistre la puissance des prises qui la mesurent,
@@ -237,12 +260,12 @@ Fait :
 15. ~~Partage d'une liste : WhatsApp, e-mail, copier (page et voix).~~
 16. a. ~~Rappels des tâches sur le PC : dates dites en français, notification Windows et son,
     sans Internet.~~
+    b. ~~Liste Tâches synchronisée avec Google Tasks, dans les deux sens, facultatif.~~
+    Plus tard : choisir d'autres listes à synchroniser (Déménagement…).
 8. ~~Page web de réglages : compte Tuya, ajout des appareils, pièces, prise mère,
    protections, édition des appareils.~~ D'autres marques et protocoles un jour.
 
 À faire (assistant) :
-16. b. **Tâches** synchronisées avec Google Tasks (visibles dans Google Agenda),
-    facultatif.
 17. **Agenda** local, synchronisé dans les deux sens avec Google Agenda, facultatif.
 18. Tri des tâches **par date** ou **par priorité** (après l'étape 16, quand les tâches
     auront une date et une priorité).

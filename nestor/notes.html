@@ -95,6 +95,7 @@
     <button id="plus-petit" aria-label="Texte plus petit">A−</button>
     <button id="plus-grand" aria-label="Texte plus grand">A+</button>
     <button id="bouton-nouvelle">➕ Nouvelle liste</button>
+    <button id="bouton-google" hidden>☁ Google</button>
     <a class="bouton" href="/">🏠 Maison</a>
   </div>
   <div class="message" id="message" role="status" aria-live="polite"></div>
@@ -374,7 +375,7 @@ function montrer(vue) {
   $("vue-formulaire").hidden = vue !== "formulaire";
   $("vue-partage").hidden = vue !== "partage";
   // Pendant une question ou un formulaire, rien d'autre à regarder par erreur.
-  for (const a of document.querySelectorAll(".entete a, #bouton-nouvelle")) a.hidden = vue !== "notes";
+  for (const a of document.querySelectorAll(".entete a, #bouton-nouvelle, #bouton-google")) a.hidden = vue !== "notes";
   if (vue === "notes") { $("titre").textContent = "Notes"; etat.signature = ""; relever(); }
 }
 
@@ -588,9 +589,42 @@ window.addEventListener("hashchange", relever);
 document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape" && etat.vue !== "notes") { message(""); montrer("notes"); }
 });
+// ------------------------------------------------------------------ Google Tasks (facultatif)
+// Caché tant que le fichier client_secret….json n'est pas dans Documents\Nestor.
+const google = { etat: null };
+async function releverGoogle() {
+  let r;
+  try { r = await (await fetch("/google/etat")).json(); } catch (e) { return; }
+  google.etat = r.ok ? r : null;
+  const b = $("bouton-google");
+  b.hidden = !(r.ok && (r.client || r.connecte)) || etat.vue !== "notes";
+  if (!r.ok) return;
+  b.disabled = r.connexion_en_cours;
+  b.textContent = r.connexion_en_cours ? "☁ Connexion en cours…"
+    : !r.connecte ? "☁ Connecter Google"
+    : r.erreur ? "☁ Google ⚠"
+    : r.derniere ? `☁ Google ✓ ${r.derniere}` : "☁ Google";
+  b.title = r.erreur || (r.connecte ? "Synchroniser maintenant avec Google Tasks" : "");
+}
+async function clicGoogle() {
+  const g = google.etat;
+  if (!g) return;
+  if (!g.connecte) {
+    await action("/google/connecter", {});
+  } else {
+    message("Synchronisation avec Google…", true);
+    await action("/google/synchroniser", {});
+    relever();
+  }
+  releverGoogle();
+}
+$("bouton-google").addEventListener("click", clicGoogle);
+
 taille(0);
 relever();
+releverGoogle();
 setInterval(relever, RELEVE_MS);
+setInterval(releverGoogle, 5000);
 </script>
 </body>
 </html>
