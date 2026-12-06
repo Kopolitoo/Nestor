@@ -63,6 +63,13 @@ le regard ; thème sombre.
   12 couleurs. Une imprimante donne son état (bord vert pendant une impression). Un appareil
   qui ne répond pas, ou protégé (`interdit`), est grisé. Les questions de Nestor s'affichent
   avec « Oui » à gauche et « Non » à droite. Boutons vers la consommation et les réglages.
+- http://127.0.0.1:8765/notes : la page des **notes et listes** (bouton « Notes » de la page
+  Maison). À gauche les listes, regroupées ; à droite la liste ouverte. Regarder un élément le
+  coche ou le décoche (il reste à sa place : rien ne bouge sous le regard). Ajouter : écrire
+  ou dicter dans le champ, puis « Ajouter ». « Effacer les cochés » demande Oui / Non.
+  « Nouvelle liste » : un nom, puis un groupe (aucun, existant, ou nouveau). Plus de 12
+  éléments : flèches de page. La page relit les listes toutes les 5 s (une note ajoutée à la
+  voix, ou un fichier modifié à la main, apparaît seule). `/notes#Courses` ouvre une liste.
 - http://127.0.0.1:8765/reglages : la page des **réglages**, pour ne plus modifier le
   fichier à la main.
   - **Appareils** : nom, autres noms (alias), genre, pièce, prise mère (`alimente_par`),
@@ -125,6 +132,31 @@ pages de Nestor l'ajoutent elles-mêmes ;
 un en-tête `Origin` d'un autre site est refusé). Quand la réponse contient `confirmation`,
 il faut poser la question, puis renvoyer le même ordre avec `"confirme": true`.
 
+## Notes et listes
+
+Les notes sont de simples fichiers Markdown dans `Documents\Nestor\Notes` (le dossier
+Documents de Windows, même déplacé ; la variable d'environnement `NESTOR_NOTES` en choisit un
+autre). Rien dans le dépôt : ce sont des données personnelles.
+
+```
+Documents\Nestor\Notes\Courses.md
+Documents\Nestor\Notes\Projets\Vocea.md      un sous-dossier = un groupe de listes
+```
+
+Un élément est une ligne `- [ ] texte` (à faire) ou `- [x] texte` (fait). Le reste du fichier
+(titre, paragraphes) est gardé tel quel : on peut ouvrir les fichiers avec n'importe quel
+éditeur, et Claude peut les lire. Rien n'est gardé en mémoire : chaque demande relit le
+fichier. Un ordre désigne un élément par sa ligne ET son texte : si le fichier a changé
+entre-temps, l'ordre est refusé (« La liste a changé entre-temps ») au lieu de toucher la
+mauvaise ligne. Écriture sûre : fichier provisoire, puis remplacement.
+
+La première fois, Nestor crée les listes de départ : Courses, Déménagement, Perso, Idées, 3D,
+Électronique, et le groupe Projets (Vocea, Prunel, Nestor).
+
+Adresses : `GET /notes/listes`, `GET /notes/liste?chemin=Projets/Vocea`,
+`POST /notes/ajouter {chemin, texte}`, `/notes/cocher {chemin, ligne, texte, fait}`,
+`/notes/supprimer {chemin, ligne, texte}`, `/notes/vider {chemin}`, `/notes/creer {nom, groupe}`.
+
 ## Historique de consommation
 
 À chaque relevé (toutes les 15 s), Nestor enregistre la puissance des prises qui la mesurent,
@@ -165,13 +197,11 @@ Fait :
 7. ~~Page web « Maison » (mêmes fonctions que la page Maison de Prunel).~~
 12. ~~Renommage : Maison devient Nestor ; mot-clé « Nestor » dans Vocea ; Prunel ouvre les
     pages dans le navigateur.~~
+13. ~~Notes et listes : fichiers Markdown dans `Documents\Nestor\Notes`, groupes, page web.~~
 8. ~~Page web de réglages : compte Tuya, ajout des appareils, pièces, prise mère,
    protections, édition des appareils.~~ D'autres marques et protocoles un jour.
 
 À faire (assistant) :
-13. **Notes et listes** : fichiers Markdown dans `Documents\Nestor\Notes\<catégorie>\`
-    (courses, déménagement, idées et bugs par projet, 3D, électronique…), catégories ajoutées
-    à volonté ; page web pour les gérer au regard.
 14. **Vocea** : dicter une note (« Nestor, courses : du lait », « Nestor, bug Prunel : … »).
 15. **Partage** d'une liste par WhatsApp (lien qui ouvre WhatsApp avec la liste écrite).
 16. **Tâches et rappels** synchronisés avec Google Tasks (visibles dans Google Agenda),

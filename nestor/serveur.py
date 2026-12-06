@@ -27,6 +27,12 @@ Adresses (réponses en JSON) :
   POST /reglages/pieces               -> {action: creer|renommer|supprimer|monter|descendre,
                                           nom, nouveau}
   GET  /reglages/tuya                 -> étape de la connexion au compte Tuya, QR code, journal
+  GET  /notes                         -> page web des notes et listes (#<chemin> = liste ouverte)
+  GET  /notes/listes                  -> toutes les listes {chemin, nom, groupe, a_faire, total}
+  GET  /notes/liste?chemin=<chemin>   -> une liste et ses éléments {ligne, texte, fait}
+  POST /notes/ajouter {chemin, texte}, /notes/cocher {chemin, ligne, texte, fait},
+       /notes/supprimer {chemin, ligne, texte}, /notes/vider {chemin} (retire les cochés),
+       /notes/creer {nom, groupe}
   POST /reglages/tuya/qr {code}, /reglages/tuya/annuler, /reglages/tuya/ajouter {ref}
   POST /reglages/chercher             -> cherche sur le réseau local (sans le nuage) les
                                          appareils qui ne répondent pas ; suivi : /reglages/tuya
@@ -52,6 +58,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from . import __version__
 from .maison import Maison
+from .notes import Carnet, RefusNote
 from .reglages import RefusReglage, Reglages
 
 log = logging.getLogger("nestor.serveur")
@@ -61,6 +68,7 @@ TAILLE_MAX = 10_000
 PAGE_HISTORIQUE = Path(__file__).with_name("historique.html")
 PAGE_MAISON = Path(__file__).with_name("maison.html")
 PAGE_REGLAGES = Path(__file__).with_name("reglages.html")
+PAGE_NOTES = Path(__file__).with_name("notes.html")
 # La page n'a le droit de parler qu'à Nestor ; rien d'extérieur (ni police, ni script).
 CSP_PAGE = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
             "connect-src 'self'; img-src data:; frame-ancestors 'none'")
@@ -68,8 +76,9 @@ DUREE_MAX_S = 400 * 86400
 
 
 def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
-                  reglages: Reglages | None = None) -> ThreadingHTTPServer:
-    """`reglages` : None = page de réglages désactivée (tests qui n'en ont pas besoin)."""
+                  reglages: Reglages | None = None,
+                  carnet: Carnet | None = None) -> ThreadingHTTPServer:
+    """`reglages`, `carnet` : None = page désactivée (tests qui n'en ont pas besoin)."""
     class Gestionnaire(BaseHTTPRequestHandler):
         server_version = f"Nestor/{__version__}"
 
@@ -177,6 +186,54 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                                         "reponse": "Erreur imprévue, voir le journal de Nestor."})
             return self._json(404, {"ok": False, "reponse": "Adresse inconnue."})
 
+        def _notes_get(self, p: list[str]):
+            if carnet is None:
+                return self._json(503, {"ok": False, "reponse": "Notes désactivées."})
+            try:
+                if p == ["notes", "listes"]:
+                    return self._json(200, {"ok": True, "dossier": str(carnet.racine),
+                                            "listes": carnet.listes()})
+                if p == ["notes", "liste"]:
+                    chemin = (parse_qs(urlparse(self.path).query).get("chemin") or [""])[0]
+                    return self._json(200, {"ok": True, **carnet.lire(chemin)})
+            except RefusNote as e:
+                return self._json(200, {"ok": False, "reponse": str(e)})
+            return self._json(404, {"ok": False, "reponse": "Adresse inconnue."})
+
+        def _notes_post(self, p: list[str], corps: dict):
+            if carnet is None:
+                return self._json(503, {"ok": False, "reponse": "Notes désactivées."})
+            try:
+                chemin = str(corps.get("chemin") or "")
+                if p == ["notes", "ajouter"]:
+                    r = carnet.ajouter(chemin, corps.get("texte"))
+                    return self._json(200, {"ok": True, "reponse": f"Ajouté à {r['nom']}.", **r})
+                if p == ["notes", "cocher"]:
+                    r = carnet.cocher(chemin, int(corps.get("ligne")), corps.get("texte"),
+                                      corps.get("fait") is True)
+                    return self._json(200, {"ok": True, **r})
+                if p == ["notes", "supprimer"]:
+                    r = carnet.supprimer(chemin, int(corps.get("ligne")), corps.get("texte"))
+                    return self._json(200, {"ok": True, "reponse": "Supprimé.", **r})
+                if p == ["notes", "vider"]:
+                    n = carnet.vider_faits(chemin)
+                    return self._json(200, {"ok": True, "nombre": n, "reponse":
+                                            f"{n} élément{'s' if n > 1 else ''} retiré"
+                                            f"{'s' if n > 1 else ''}."})
+                if p == ["notes", "creer"]:
+                    r = carnet.creer_liste(corps.get("nom"), corps.get("groupe") or "")
+                    return self._json(200, {"ok": True, "reponse": f"Liste « {r['nom']} » créée.",
+                                            **r})
+            except RefusNote as e:
+                return self._json(200, {"ok": False, "reponse": str(e)})
+            except (TypeError, ValueError):
+                return self._json(400, {"ok": False, "reponse": "Demande illisible."})
+            except OSError:
+                log.exception("Notes : fichier illisible ou impossible à écrire")
+                return self._json(500, {"ok": False, "reponse":
+                                        "Fichier des notes inaccessible, voir le journal de Nestor."})
+            return self._json(404, {"ok": False, "reponse": "Adresse inconnue."})
+
         def _chemin(self) -> list[str]:
             return [unquote(p) for p in urlparse(self.path).path.split("/") if p]
 
@@ -200,6 +257,10 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                 return self._html(PAGE_MAISON.read_bytes())
             if p == ["reglages"]:
                 return self._html(PAGE_REGLAGES.read_bytes())
+            if p == ["notes"]:
+                return self._html(PAGE_NOTES.read_bytes())
+            if p and p[0] == "notes":
+                return self._notes_get(p)
             if p and p[0] == "reglages":
                 return self._reglages_get(p)
             if p == ["sante"]:
@@ -252,6 +313,8 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                 return self._json(200, r.en_dict())
             if p and p[0] == "reglages":
                 return self._reglages_post(p, corps)
+            if p and p[0] == "notes":
+                return self._notes_post(p, corps)
             if len(p) == 3 and p[0] == "imprimantes" and p[2] == "etat":
                 return self._json(200, maison.executer("impression", p[1]).en_dict())
             return self._json(404, {"ok": False, "reponse": "Adresse inconnue."})

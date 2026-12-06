@@ -10,6 +10,7 @@ from logging.handlers import RotatingFileHandler
 from . import __version__, config
 from .historique import Historique
 from .maison import Maison
+from .notes import Carnet
 from .reglages import Reglages
 from .serveur import creer_serveur
 
@@ -41,10 +42,16 @@ def main(argv=None) -> int:
         log.warning("Aucun appareil : lancez d'abord outils\\recuperer_cles.bat "
                     "(fichier attendu : %s)", config.FICHIER)
 
+    try:
+        carnet = Carnet()            # Documents\Nestor\Notes (créé la première fois)
+    except OSError:
+        log.exception("Dossier des notes inaccessible : notes désactivées")
+        carnet = None
     historique = Historique(config.RACINE / "donnees" / "historique.sqlite3")
     maison = Maison(cfg, historique=historique)
     try:
-        serveur = creer_serveur(maison, port, reglages=Reglages(maison, config.FICHIER))
+        serveur = creer_serveur(maison, port, reglages=Reglages(maison, config.FICHIER),
+                                carnet=carnet)
     except OSError:
         # Port déjà pris : Nestor tourne sans doute déjà (une seule instance).
         log.warning("Le port %s est déjà utilisé : Nestor tourne sans doute déjà.", port)

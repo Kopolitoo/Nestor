@@ -1,0 +1,150 @@
+"""Notes et listes : fichiers Markdown, sécurité des chemins, adresses du serveur."""
+
+import http.client
+import json
+import threading
+
+import pytest
+
+import faux
+from nestor.maison import Maison
+from nestor.notes import LISTES_DE_DEPART, Carnet, RefusNote
+from nestor.serveur import creer_serveur
+
+
+@pytest.fixture
+def carnet(tmp_path):
+    return Carnet(tmp_path / "Notes")
+
+
+def test_listes_de_depart(carnet):
+    chemins = [x["chemin"] for x in carnet.listes()]
+    assert sorted(chemins) == sorted(LISTES_DE_DEPART)
+    # Les listes sans groupe d'abord, puis les groupes.
+    assert chemins[-3:] == ["Projets/Nestor", "Projets/Prunel", "Projets/Vocea"]
+    assert (carnet.racine / "Courses.md").read_text(encoding="utf-8") == "# Courses\n\n"
+
+
+def test_dossier_existant_pas_de_listes_de_depart(tmp_path):
+    (tmp_path / "Notes").mkdir()
+    assert Carnet(tmp_path / "Notes").listes() == []
+
+
+def test_ajouter_cocher_vider(carnet):
+    carnet.ajouter("Courses", "du lait")
+    carnet.ajouter("Courses", "  du   pain ")
+    l = carnet.lire("Courses")
+    assert [(e["texte"], e["fait"]) for e in l["elements"]] == [("du lait", False), ("du pain", False)]
+    lait = l["elements"][0]
+    carnet.cocher("Courses", lait["ligne"], "du lait", True)
+    assert (carnet.racine / "Courses.md").read_text(encoding="utf-8") == \
+        "# Courses\n\n- [x] du lait\n- [ ] du pain\n"
+    assert next(x for x in carnet.listes() if x["chemin"] == "Courses")["a_faire"] == 1
+    assert carnet.vider_faits("Courses") == 1
+    assert [e["texte"] for e in carnet.lire("Courses")["elements"]] == ["du pain"]
+
+
+def test_texte_libre_garde(carnet):
+    f = carnet.racine / "Perso.md"
+    f.write_bytes("# Perso\r\n\r\nUn paragraphe à moi.\r\n\r\n- [ ] appeler\r\n\r\nFin.\r\n"
+                  .encode("utf-8"))
+    carnet.ajouter("Perso", "écrire")
+    assert f.read_bytes().decode("utf-8") == \
+        "# Perso\r\n\r\nUn paragraphe à moi.\r\n\r\n- [ ] appeler\r\n- [ ] écrire\r\n\r\nFin.\r\n"
+
+
+def test_fichier_modifie_entre_temps(carnet):
+    carnet.ajouter("Courses", "du lait")
+    e = carnet.lire("Courses")["elements"][0]
+    (carnet.racine / "Courses.md").write_text("# Courses\n\n- [ ] des œufs\n- [ ] du lait\n",
+                                              encoding="utf-8")
+    with pytest.raises(RefusNote):
+        carnet.cocher("Courses", e["ligne"], e["texte"], True)
+    with pytest.raises(RefusNote):
+        carnet.supprimer("Courses", e["ligne"], e["texte"])
+
+
+@pytest.mark.parametrize("chemin", ["../secret", "..\\..\\x", "C:/Windows/win", "", "Inconnue",
+                                    "Projets/../../dehors"])
+def test_chemins_refuses(carnet, chemin):
+    (carnet.racine.parent / "secret.md").write_text("- [ ] privé\n", encoding="utf-8")
+    with pytest.raises(RefusNote):
+        carnet.lire(chemin)
+    with pytest.raises(RefusNote):
+        carnet.ajouter(chemin, "x")
+
+
+def test_creer_liste(carnet):
+    r = carnet.creer_liste("déménagement cartons", "Maison neuve")
+    assert r["chemin"] == "Maison neuve/Déménagement cartons"
+    assert (carnet.racine / "Maison neuve" / "Déménagement cartons.md").is_file()
+    with pytest.raises(RefusNote):
+        carnet.creer_liste("Courses")             # existe déjà
+    with pytest.raises(RefusNote):
+        carnet.creer_liste("   ")
+    # Caractères interdits dans un nom de fichier Windows : remplacés.
+    assert carnet.creer_liste('a/b:c?')["chemin"] == "A b c"
+
+
+def test_trouver_liste(carnet):
+    assert carnet.trouver_liste("les courses") == "Courses"
+    assert carnet.trouver_liste("course") == "Courses"
+    assert carnet.trouver_liste("idée") == "Idées"
+    assert carnet.trouver_liste("Vocea") == "Projets/Vocea"
+    assert carnet.trouver_liste("electronique") == "Électronique"
+    assert carnet.trouver_liste("inconnue") is None
+
+
+# ------------------------------------------------------------------ serveur
+@pytest.fixture
+def serveur(carnet):
+    m = Maison(faux.CONFIG, faux.fabrique_appareil, faux.fabrique_imprimante)
+    s = creer_serveur(m, 0, carnet=carnet)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    yield carnet, s.server_address[1]
+    s.shutdown()
+    s.server_close()
+
+
+def appel(port, methode, chemin, corps=None, entetes=None):
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    h = {"X-Nestor": "1", "Content-Type": "application/json"}
+    h.update(entetes or {})
+    c.request(methode, chemin, body=json.dumps(corps) if corps is not None else None, headers=h)
+    r = c.getresponse()
+    corps = r.read()
+    try:
+        return r.status, json.loads(corps.decode("utf-8"))
+    except ValueError:
+        return r.status, corps
+
+
+def test_serveur_notes(serveur):
+    carnet, port = serveur
+    code, page = appel(port, "GET", "/notes")
+    assert code == 200 and b"Nestor" in page
+    _, r = appel(port, "GET", "/notes/listes")
+    assert r["ok"] and len(r["listes"]) == len(LISTES_DE_DEPART)
+    _, r = appel(port, "POST", "/notes/ajouter", {"chemin": "Projets/Vocea", "texte": "bug : ça"})
+    assert r["ok"] and r["reponse"] == "Ajouté à Vocea."
+    _, r = appel(port, "GET", "/notes/liste?chemin=Projets%2FVocea")
+    e = r["elements"][0]
+    assert e["texte"] == "bug : ça"
+    _, r = appel(port, "POST", "/notes/cocher", {"chemin": "Projets/Vocea", **e, "fait": True})
+    assert r["ok"] and r["fait"] is True
+    _, r = appel(port, "POST", "/notes/vider", {"chemin": "Projets/Vocea"})
+    assert r["reponse"] == "1 élément retiré."
+    _, r = appel(port, "POST", "/notes/creer", {"nom": "Cartons", "groupe": "Déménagement"})
+    assert r["ok"] and r["chemin"] == "Déménagement/Cartons"
+    _, r = appel(port, "POST", "/notes/ajouter", {"chemin": "../x", "texte": "a"})
+    assert not r["ok"] and r["reponse"] == "Liste inconnue."
+    _, r = appel(port, "POST", "/notes/cocher", {"chemin": "Courses", "ligne": "x", "texte": "a"})
+    assert not r["ok"]
+
+
+def test_serveur_notes_sans_entete_refuse(serveur):
+    carnet, port = serveur
+    code, _ = appel(port, "POST", "/notes/ajouter", {"chemin": "Courses", "texte": "a"},
+                    {"X-Nestor": ""})
+    assert code == 403
+    assert carnet.lire("Courses")["elements"] == []
