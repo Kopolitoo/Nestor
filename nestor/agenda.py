@@ -1,0 +1,273 @@
+"""L'agenda : les rendez-vous, dans de simples fichiers Markdown du dossier de l'utilisateur.
+
+    Documents\\Nestor\\Agenda\\Principal.md          (un fichier par agenda)
+
+Un rendez-vous par ligne, rangés par date ; la suite (lieu, description) sur les lignes
+suivantes, décalées de deux espaces :
+
+    - 2026-12-08 10:00-11:00 Dentiste
+      Lieu : 12 rue des Lilas
+    - 2026-12-25 Noël                                  (toute la journée)
+    - 2026-12-24..2026-12-26 Vacances                  (plusieurs jours entiers)
+    - 2026-12-31 22:00..2027-01-01 02:00 Réveillon     (à cheval sur deux jours)
+
+Un rendez-vous copié dans Google Agenda garde son identifiant en commentaire
+(`<!--gc:…-->`), invisible dans tout lecteur Markdown. Le fichier est récrit trié par
+Nestor : le texte placé avant le premier rendez-vous (titre…) est gardé.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+import threading
+from dataclasses import dataclass, replace
+from datetime import date, datetime, time, timedelta
+from pathlib import Path
+
+from .notes import Carnet, RefusNote, _nettoyer_nom, dossier_documents
+
+log = logging.getLogger("nestor.agenda")
+
+EXTENSION = ".md"
+AGENDA_PRINCIPAL = "Principal"
+DUREE_PAR_DEFAUT = timedelta(hours=1)
+_PREMIERE = re.compile(
+    r"^- (\d{4}-\d{2}-\d{2})(?: (\d{1,2}:\d{2}))?"
+    r"(?:-(\d{1,2}:\d{2})|\.\.(\d{4}-\d{2}-\d{2})(?: (\d{1,2}:\d{2}))?)?"
+    r" +(.*?)\s*$")
+_ID = re.compile(r"\s*<!--gc:([A-Za-z0-9_@.-]+)-->\s*$")
+_SUITE = re.compile(r"^(?: {2,}|\t)(\S.*)$")
+_LIEU = "Lieu : "
+
+
+@dataclass
+class Evenement:
+    titre: str
+    debut: datetime
+    fin: datetime                   # exclue ; journée entière : minuit du lendemain du dernier jour
+    journee: bool = False
+    lieu: str = ""
+    description: str = ""
+    gid: str | None = None
+    chemin: str = ""                # l'agenda (nom du fichier)
+    ligne: int = -1
+    derniere: int = -1
+
+    def lignes(self) -> list[str]:
+        d = self.debut
+        if self.journee:
+            dernier = (self.fin - timedelta(days=1)).date()
+            quand = d.strftime("%Y-%m-%d") + (f"..{dernier:%Y-%m-%d}" if dernier > d.date() else "")
+        elif self.fin.date() == d.date():
+            quand = f"{d:%Y-%m-%d %H:%M}-{self.fin:%H:%M}"
+        else:
+            quand = f"{d:%Y-%m-%d %H:%M}..{self.fin:%Y-%m-%d %H:%M}"
+        premiere = f"- {quand} {self.titre}" + (f" <!--gc:{self.gid}-->" if self.gid else "")
+        suite = ([_LIEU + self.lieu] if self.lieu else []) + \
+            [l for l in self.description.split("\n") if l.strip()]
+        return [premiere] + [f"  {l}" for l in suite]
+
+    def en_dict(self) -> dict:
+        return {"chemin": self.chemin, "agenda": self.chemin.rpartition("/")[2],
+                "ligne": self.ligne, "titre": self.titre, "lieu": self.lieu,
+                "description": self.description, "journee": self.journee,
+                "debut": self.debut.strftime("%Y-%m-%dT%H:%M"),
+                "fin": self.fin.strftime("%Y-%m-%dT%H:%M")}
+
+
+def _lire_evenements(lignes: list[str], chemin: str) -> tuple[list[str], list[Evenement]]:
+    """-> (lignes d'en-tête et autres lignes gardées, rendez-vous)."""
+    entete, evenements = [], []
+    i = 0
+    while i < len(lignes):
+        m = _PREMIERE.match(lignes[i])
+        ev = _evenement(m, chemin, i) if m else None
+        if ev is None:
+            if not evenements or lignes[i].strip():
+                entete.append(lignes[i])
+            i += 1
+            continue
+        suite = []
+        j = i + 1
+        while j < len(lignes) and (s := _SUITE.match(lignes[j])):
+            suite.append(s.group(1).strip())
+            j += 1
+        if suite and suite[0].startswith(_LIEU):
+            ev.lieu = suite.pop(0)[len(_LIEU):].strip()
+        ev.description = "\n".join(suite)
+        ev.derniere = j - 1
+        evenements.append(ev)
+        i = j
+    return entete, evenements
+
+
+def _evenement(m, chemin: str, ligne: int) -> Evenement | None:
+    jour, h1, h2, jour2, h3, titre = m.groups()
+    gid = None
+    i = _ID.search(titre)
+    if i:
+        gid, titre = i.group(1), titre[:i.start()].rstrip()
+    if not titre:
+        return None
+    try:
+        d = datetime.strptime(jour, "%Y-%m-%d")
+        if h1:
+            debut = datetime.combine(d.date(), _heure(h1))
+            if h2:
+                fin = datetime.combine(d.date(), _heure(h2))
+            elif jour2:
+                fin = datetime.combine(datetime.strptime(jour2, "%Y-%m-%d").date(),
+                                       _heure(h3) if h3 else time(0))
+            else:
+                fin = debut + DUREE_PAR_DEFAUT
+            journee = False
+        else:
+            if h2 or h3:
+                return None
+            debut = d
+            dernier = datetime.strptime(jour2, "%Y-%m-%d") if jour2 else d
+            fin = dernier + timedelta(days=1)
+            journee = True
+    except ValueError:
+        return None
+    if fin < debut:
+        fin = debut
+    return Evenement(titre, debut, fin, journee, gid=gid, chemin=chemin, ligne=ligne,
+                     derniere=ligne)
+
+
+def _heure(t: str) -> time:
+    return datetime.strptime(t, "%H:%M").time()
+
+
+class Agenda:
+    def __init__(self, racine: Path | None = None) -> None:
+        self.racine = Path(racine) if racine else dossier_documents() / "Nestor" / "Agenda"
+        self._verrou = threading.RLock()
+        self.lecture_seule: set[str] = set()     # agendas que Google interdit de modifier
+        self.couleurs: dict[str, str] = {}
+        self.racine.mkdir(parents=True, exist_ok=True)
+        if not any(self.racine.glob("*" + EXTENSION)):
+            self.creer(AGENDA_PRINCIPAL)
+
+    # ------------------------------------------------------------ fichiers
+    def _fichier(self, chemin: str) -> Path:
+        chemin = str(chemin or "").strip()
+        f = (self.racine / (chemin + EXTENSION)).resolve()
+        if f.parent != self.racine.resolve() or not f.is_file():
+            raise RefusNote("Agenda inconnu.")
+        return f
+
+    def creer(self, nom: str) -> str:
+        nom = _nettoyer_nom(nom)
+        f = self.racine / (nom + EXTENSION)
+        with self._verrou:
+            if not f.exists():
+                f.write_text(f"# {nom}\n\n", encoding="utf-8")
+                log.info("Agenda créé : %s", nom)
+        return nom
+
+    def agendas(self) -> list[dict]:
+        out = []
+        for f in sorted(self.racine.glob("*" + EXTENSION), key=lambda f: (f.stem != AGENDA_PRINCIPAL,
+                                                                           f.stem.casefold())):
+            out.append({"chemin": f.stem, "nom": f.stem,
+                        "lecture_seule": f.stem in self.lecture_seule,
+                        "couleur": self.couleurs.get(f.stem, "")})
+        return out
+
+    def _lire(self, chemin: str) -> tuple[Path, list[str], str, list[Evenement]]:
+        f = self._fichier(chemin)
+        lignes, fin = Carnet._lire_lignes(f)
+        entete, evenements = _lire_evenements(lignes, f.stem)
+        return f, entete, fin, evenements
+
+    def _ecrire(self, f: Path, entete: list[str], fin: str, evenements: list[Evenement]) -> None:
+        while entete and not entete[-1].strip():
+            entete = entete[:-1]
+        lignes = entete + [""] if entete else []
+        for ev in sorted(evenements, key=lambda e: (e.debut, not e.journee, e.titre.casefold())):
+            lignes += ev.lignes()
+        Carnet._ecrire_lignes(f, lignes + [""], fin)
+
+    # ------------------------------------------------------------ lecture
+    def elements(self, chemin: str) -> list[Evenement]:
+        return self._lire(chemin)[3]
+
+    def evenements(self, debut: date, fin: date) -> list[Evenement]:
+        """Les rendez-vous de tous les agendas qui touchent les jours [debut, fin[."""
+        d, f = datetime.combine(debut, time(0)), datetime.combine(fin, time(0))
+        out = []
+        for a in self.agendas():
+            try:
+                evs = self.elements(a["chemin"])
+            except (RefusNote, OSError):
+                continue
+            out += [e for e in evs if e.debut < f and (e.fin > d or e.debut >= d)]
+        return sorted(out, key=lambda e: (e.debut, not e.journee, e.titre.casefold()))
+
+    # ------------------------------------------------------------ écriture
+    def ajouter(self, chemin: str, titre: str, debut: datetime, fin: datetime | None = None,
+                journee: bool = False, lieu: str = "", description: str = "") -> Evenement:
+        titre = re.sub(r"\s+", " ", str(titre or "")).strip(" .")
+        if not titre:
+            raise RefusNote("Il faut un nom pour le rendez-vous.")
+        if len(titre) > 200:
+            raise RefusNote("Nom trop long.")
+        if chemin in self.lecture_seule:
+            raise RefusNote(f"L'agenda « {chemin} » ne peut être modifié que dans Google.")
+        if journee:
+            debut = datetime.combine(debut.date(), time(0))
+            fin = datetime.combine((fin or debut).date(), time(0))
+            if fin <= debut:
+                fin = debut + timedelta(days=1)
+        else:
+            fin = fin if fin and fin > debut else debut + DUREE_PAR_DEFAUT
+        with self._verrou:
+            f, entete, fl, evenements = self._lire(chemin)
+            ev = Evenement(titre[0].upper() + titre[1:], debut, fin, journee, lieu.strip(),
+                           description.strip(), chemin=f.stem)
+            self._ecrire(f, entete, fl, evenements + [ev])
+        log.info("Rendez-vous ajouté : %s %s", ev.titre, ev.debut)
+        return ev
+
+    def supprimer(self, chemin: str, ligne: int, titre: str) -> Evenement:
+        if chemin in self.lecture_seule:
+            raise RefusNote(f"L'agenda « {chemin} » ne peut être modifié que dans Google.")
+        with self._verrou:
+            f, entete, fl, evenements = self._lire(chemin)
+            for ev in evenements:
+                if ev.ligne == int(ligne) and ev.titre == str(titre or "").strip():
+                    evenements.remove(ev)
+                    self._ecrire(f, entete, fl, evenements)
+                    return ev
+        raise RefusNote("L'agenda a changé entre-temps : rien n'a été supprimé.")
+
+    def appliquer_synchro(self, chemin: str, modifs: dict, nouveaux: list[Evenement],
+                          identifiants: list[tuple[int, str, str]]) -> None:
+        """Comme Carnet.appliquer_synchro : {gid: None ou Evenement}, nouveaux, et
+        [(ligne, titre, gid)] à noter sur les rendez-vous envoyés à Google."""
+        if not (modifs or nouveaux or identifiants):
+            return
+        with self._verrou:
+            f, entete, fl, evenements = self._lire(chemin)
+            pris: set[int] = set()
+            for ligne, titre, gid in identifiants:
+                candidats = [e for e in evenements if e.gid is None and e.titre == titre
+                             and id(e) not in pris]
+                e = next((e for e in candidats if e.ligne == ligne), None) or \
+                    (candidats[0] if candidats else None)
+                if e is not None:
+                    e.gid = gid
+                    pris.add(id(e))
+            resultat = []
+            for e in evenements:
+                if e.gid and e.gid in modifs:
+                    m = modifs[e.gid]
+                    if m is not None:
+                        resultat.append(replace(m, gid=e.gid, chemin=f.stem))
+                else:
+                    resultat.append(e)
+            resultat += [replace(n, chemin=f.stem) for n in nouveaux]
+            self._ecrire(f, entete, fl, resultat)

@@ -4,6 +4,9 @@ Un fil regarde les notes toutes les 20 secondes. Un rappel arrivé à échéance
 seule fois : ceux déjà montrés sont notés dans `Documents\\Nestor\\rappels_montres.json` (hors
 du dépôt). Si le PC était éteint à l'heure du rappel, il est montré au démarrage, en retard,
 tant qu'il a moins de 24 heures. Sans Internet : tout se passe sur le PC.
+
+Rendez-vous de l'agenda : prévenu AVANCE_AGENDA (1 heure) avant, jusqu'à l'heure du
+rendez-vous (pas après). Les rendez-vous « toute la journée » ne sonnent pas.
 """
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ from . import dates
 log = logging.getLogger("nestor.rappels")
 
 INTERVALLE_S = 20
+AVANCE_AGENDA = timedelta(hours=1)
 RETARD_MAX = timedelta(hours=24)       # au-delà, un rappel manqué n'est plus montré
 GARDER = timedelta(days=7)             # mémoire des rappels déjà montrés
 # Identifiant d'application de PowerShell : permet une notification sans installer d'application.
@@ -67,11 +71,12 @@ def notifier_windows(titre: str, texte: str, lien: str) -> None:
 
 
 class Rappels:
-    def __init__(self, carnet, port: int = 8765,
+    def __init__(self, carnet, port: int = 8765, agenda=None,
                  notifier: Callable[[str, str, str], None] = notifier_windows,
                  fichier: Path | None = None,
                  maintenant: Callable[[], datetime] = datetime.now) -> None:
         self.carnet = carnet
+        self.agenda = agenda
         self.port = port
         self.notifier = notifier
         self.fichier = Path(fichier) if fichier else carnet.racine.parent / "rappels_montres.json"
@@ -121,11 +126,42 @@ class Rappels:
             log.info("Rappel montré : %s (%s)", r["texte"], r["rappel"])
             self._montres[cle] = maintenant.isoformat(timespec="minutes")
             montres.append(r)
+        if self.agenda is not None:
+            montres += self._verifier_agenda(maintenant)
         if montres:
             limite = maintenant - GARDER
             self._montres = {k: v for k, v in self._montres.items()
                              if datetime.fromisoformat(v) >= limite}
             self._enregistrer()
+        return montres
+
+    def _verifier_agenda(self, maintenant: datetime) -> list[dict]:
+        montres = []
+        try:
+            evenements = self.agenda.evenements(maintenant.date(),
+                                                (maintenant + AVANCE_AGENDA).date() + timedelta(days=1))
+        except Exception:
+            log.exception("Lecture de l'agenda")
+            return []
+        for e in evenements:
+            if e.journee or not (e.debut - AVANCE_AGENDA <= maintenant < e.debut):
+                continue
+            cle = f"agenda|{e.chemin}|{e.titre}|{e.debut:%Y-%m-%d %H:%M}"
+            if cle in self._montres:
+                continue
+            minutes = round((e.debut - maintenant).total_seconds() / 60)
+            dans = "dans 1 heure" if minutes >= 55 else f"dans {minutes} minute{'s' if minutes > 1 else ''}"
+            titre = f"📅 {e.titre} — {dans}"
+            texte = f"{e.debut:%H:%M}-{e.fin:%H:%M}" + (f" · {e.lieu}" if e.lieu else "")
+            lien = f"http://127.0.0.1:{self.port}/agenda#{e.debut:%Y-%m-%d}"
+            try:
+                self.notifier(titre, texte, lien)
+            except Exception:
+                log.exception("Notification impossible pour « %s »", e.titre)
+                continue
+            log.info("Rendez-vous annoncé : %s (%s)", e.titre, e.debut)
+            self._montres[cle] = maintenant.isoformat(timespec="minutes")
+            montres.append({"chemin": e.chemin, "texte": e.titre, "rappel": e.debut - AVANCE_AGENDA})
         return montres
 
     # ------------------------------------------------------------ fil

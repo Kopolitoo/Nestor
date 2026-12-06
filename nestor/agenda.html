@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nestor — Agenda</title>
+<style>
+  /* Page servie par Nestor (127.0.0.1) : rien d'extérieur. Le mois entier à l'écran (écran 4K,
+     Prunel précis) ; un clic sur un jour montre ses rendez-vous à droite. Taille A− / A+
+     commune avec la page des notes. */
+  :root {
+    color-scheme: dark;
+    --taille: 16px;
+    --surface-0: #101113;
+    --surface-1: #191919;
+    --surface-2: #24262a;
+    --border: #3a3d42;
+    --text-primary: #efefef;
+    --text-secondary: #9c9c9c;
+    --accent: #338ced;
+    --vert: #0aac23;
+    --orange: #f0a050;
+  }
+  * { box-sizing: border-box; }
+  html { font-size: var(--taille); }
+  body { margin: 0; background: var(--surface-0); color: var(--text-primary);
+         font: 1rem/1.3 "Segoe UI", system-ui, sans-serif; }
+  main { margin: 0 auto; padding: .6rem 1.2rem .8rem; }
+  .entete { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-bottom: .3rem; }
+  h1 { font-size: 1.6rem; margin: 0 auto 0 0; font-weight: 600; }
+  h2 { font-size: 1.2rem; margin: 0 0 .5rem; font-weight: 600; }
+  button, a.bouton {
+    font: inherit; color: var(--text-primary); background: var(--surface-2);
+    border: 2px solid var(--border); border-radius: .5rem; min-height: 2.5rem;
+    padding: .2rem .8rem; cursor: pointer; text-decoration: none;
+    display: inline-flex; align-items: center; justify-content: center; gap: .5rem; }
+  button:hover:not(:disabled), a.bouton:hover { border-color: var(--text-secondary); }
+  button:focus-visible, a.bouton:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  button:disabled { cursor: default; opacity: .4; }
+  .message { min-height: 1.4rem; margin: .2rem 0; color: var(--text-secondary); }
+  .message.ok { color: var(--vert); }
+  .message.erreur { color: var(--orange); }
+  input, select {
+    font: inherit; color: var(--text-primary); background: var(--surface-1);
+    border: 2px solid var(--border); border-radius: .5rem; min-height: 2.8rem; padding: .3rem .7rem; }
+  input:focus, select:focus { outline: none; border-color: var(--accent); }
+
+  #vue-agenda { display: grid; grid-template-columns: 4fr minmax(18rem, 1.2fr); gap: 1.2rem; }
+  #mois { display: grid; grid-template-columns: repeat(7, 1fr); grid-template-rows: auto;
+          grid-auto-rows: 1fr; gap: 3px; min-height: 0; }
+  .nom-jour { text-align: center; color: var(--text-secondary); font-size: .9rem; padding: .1rem 0; }
+  .jour { background: var(--surface-1); border: 2px solid transparent; border-radius: .4rem;
+          padding: .2rem .3rem; overflow: hidden; cursor: pointer; display: flex;
+          flex-direction: column; justify-content: flex-start; align-items: stretch;
+          gap: 2px; min-height: 0; text-align: left; }
+  .jour:hover { border-color: var(--border); }
+  .jour.autre-mois { opacity: .45; }
+  .jour.aujourdhui .numero { background: var(--accent); color: #fff; border-radius: 1rem;
+                             padding: 0 .45rem; }
+  .jour.choisi { border-color: var(--accent); background: #1a2330; }
+  .numero { align-self: flex-start; font-weight: 600; font-size: .95rem; }
+  .ev { font-size: .82rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        border-left: 3px solid var(--accent); padding-left: .25rem; border-radius: 2px; }
+  .ev.journee { background: var(--surface-2); }
+  .ev .h { color: var(--text-secondary); }
+  .plus { font-size: .8rem; color: var(--text-secondary); }
+
+  #jour-detail { background: var(--surface-1); border-radius: .5rem; padding: .7rem .9rem;
+                 overflow-y: auto; min-height: 0; }
+  .detail { border-left: 4px solid var(--accent); padding: .3rem .6rem; margin: 0 0 .6rem;
+            background: var(--surface-2); border-radius: .3rem; }
+  .detail .quand { color: var(--text-secondary); font-size: .9rem; }
+  .detail .titre { font-weight: 600; font-size: 1.05rem; }
+  .detail .plus-info { white-space: pre-wrap; font-size: .9rem; color: var(--text-secondary); }
+  .detail .actions { display: flex; justify-content: space-between; align-items: center; margin-top: .2rem; }
+  .detail .actions button { min-height: 2rem; font-size: .85rem; padding: 0 .6rem; }
+  .vide { color: var(--text-secondary); margin: .4rem 0 1rem; }
+
+  #vue-formulaire { max-width: 60rem; }
+  .champ { display: flex; flex-direction: column; gap: .2rem; margin: 0 0 .8rem; }
+  .champ label { color: var(--text-secondary); }
+  .rangee { display: flex; flex-wrap: wrap; gap: .8rem; align-items: flex-end; }
+  .coche { display: flex; align-items: center; gap: .5rem; min-height: 2.8rem; cursor: pointer; }
+  .coche input { width: 1.6rem; height: 1.6rem; min-height: 0; }
+  .question { font-size: 1.8rem; text-align: center; margin: 3rem auto 2.5rem; max-width: 70rem; }
+  .ouinon { display: flex; justify-content: space-between; gap: 2.5rem; max-width: 70rem; margin: 0 auto; }
+  .ouinon button { min-width: 12rem; min-height: 5rem; font-size: 1.5rem; }
+  @media (max-width: 900px) { #vue-agenda { grid-template-columns: 1fr; } }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="entete">
+    <h1 id="titre">Agenda</h1>
+    <button id="precedent" aria-label="Mois précédent">◀</button>
+    <button id="aujourdhui">Aujourd'hui</button>
+    <button id="suivant" aria-label="Mois suivant">▶</button>
+    <button id="bouton-ajouter">➕ Rendez-vous</button>
+    <button id="plus-petit" aria-label="Texte plus petit">A−</button>
+    <button id="plus-grand" aria-label="Texte plus grand">A+</button>
+    <button id="bouton-google" hidden>☁ Google</button>
+    <a class="bouton" href="/notes">📝 Notes</a>
+    <a class="bouton" href="/">🏠 Maison</a>
+  </div>
+  <div class="message" id="message" role="status" aria-live="polite"></div>
+
+  <section id="vue-agenda">
+    <div id="mois"></div>
+    <div id="jour-detail"></div>
+  </section>
+
+  <section id="vue-formulaire" hidden>
+    <div class="champ"><label for="f-titre">Rendez-vous</label>
+      <input id="f-titre" type="text" maxlength="200" autocomplete="off"></div>
+    <div class="rangee">
+      <div class="champ"><label for="f-date">Jour</label><input id="f-date" type="date"></div>
+      <div class="champ"><label for="f-heure">Heure</label><input id="f-heure" type="time" value="10:00"></div>
+      <div class="champ"><label for="f-duree">Durée</label>
+        <select id="f-duree">
+          <option value="30">30 min</option><option value="60" selected>1 h</option>
+          <option value="90">1 h 30</option><option value="120">2 h</option>
+          <option value="180">3 h</option><option value="240">4 h</option>
+        </select></div>
+      <label class="champ coche"><input id="f-journee" type="checkbox"> Toute la journée</label>
+    </div>
+    <div class="champ"><label for="f-lieu">Lieu (facultatif)</label>
+      <input id="f-lieu" type="text" maxlength="200" autocomplete="off"></div>
+    <div class="champ"><label for="f-agenda">Agenda</label><select id="f-agenda"></select></div>
+    <div class="ouinon">
+      <button id="valider">✔ Ajouter</button>
+      <button id="annuler">✖ Annuler</button>
+    </div>
+  </section>
+
+  <section id="vue-question" hidden>
+    <div class="question" id="question"></div>
+    <div class="ouinon">
+      <button id="oui">Oui, supprimer</button>
+      <button id="non">Non</button>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+const TAILLES = [12, 13, 14, 16, 18, 20, 22, 24, 28];
+const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",
+              "septembre", "octobre", "novembre", "décembre"];
+const JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
+const etat = { annee: 0, mois: 0, choisi: "", evenements: [], agendas: [], signature: "",
+               vue: "agenda", aSupprimer: null };
+
+const $ = (id) => document.getElementById(id);
+function el(balise, classe, texte) {
+  const e = document.createElement(balise);
+  if (classe) e.className = classe;
+  if (texte != null) e.textContent = texte;
+  return e;
+}
+function message(texte, ok) {
+  const m = $("message");
+  m.textContent = texte || "";
+  m.className = "message" + (texte ? (ok ? " ok" : " erreur") : "");
+}
+async function envoyer(url, corps) {
+  // L'en-tête X-Nestor prouve que la demande vient d'une page de Nestor (même origine).
+  const r = await fetch(url, { method: "POST", cache: "no-store",
+    headers: { "Content-Type": "application/json", "X-Nestor": "1" },
+    body: JSON.stringify(corps || {}) });
+  return r.json();
+}
+async function action(url, corps) {
+  let r;
+  try { r = await envoyer(url, corps); } catch (e) { r = { ok: false, reponse: "Nestor ne répond pas." }; }
+  if (!r.ok || r.reponse) message(r.reponse || "Échec.", r.ok);
+  return r;
+}
+
+// ------------------------------------------------------------------ dates
+const deux = (n) => String(n).padStart(2, "0");
+const iso = (d) => `${d.getFullYear()}-${deux(d.getMonth() + 1)}-${deux(d.getDate())}`;
+function jourDe(texte) { const [a, m, j] = texte.slice(0, 10).split("-").map(Number); return new Date(a, m - 1, j); }
+function heure(texte) {          // « 2026-12-08T09:30 » -> « 9 h 30 »
+  const [h, m] = texte.slice(11, 16).split(":").map(Number);
+  return `${h} h` + (m ? ` ${deux(m)}` : "");
+}
+function joursAffiches() {
+  // Du lundi de la semaine du 1er, 6 semaines.
+  const premier = new Date(etat.annee, etat.mois, 1);
+  const debut = new Date(premier);
+  debut.setDate(1 - ((premier.getDay() + 6) % 7));
+  return Array.from({ length: 42 }, (_, i) => { const d = new Date(debut); d.setDate(debut.getDate() + i); return d; });
+}
+function evenementsDu(jour) {
+  const j = iso(jour);
+  return etat.evenements.filter((e) => {
+    const debut = e.debut.slice(0, 10);
+    let fin = e.fin.slice(0, 10);
+    if (e.journee || e.fin.slice(11) === "00:00") {    // fin exclue
+      const f = jourDe(e.fin); f.setDate(f.getDate() - 1); fin = iso(f);
+    }
+    return debut <= j && j <= (fin < debut ? debut : fin);
+  });
+}
+function couleur(e) {
+  const a = etat.agendas.find((x) => x.chemin === e.chemin);
+  return (a && a.couleur) || "var(--accent)";
+}
+
+// ------------------------------------------------------------------ affichage
+async function relever() {
+  const jours = joursAffiches();
+  const debut = iso(jours[0]);
+  const finD = new Date(jours[41]); finD.setDate(finD.getDate() + 1);
+  let r, a;
+  try {
+    [r, a] = await Promise.all([
+      fetch(`/agenda/evenements?debut=${debut}&fin=${iso(finD)}`, { cache: "no-store" }).then((x) => x.json()),
+      fetch("/agenda/agendas", { cache: "no-store" }).then((x) => x.json())]);
+  } catch (e) { message("Nestor ne répond pas.", false); return; }
+  if (!r.ok) { message(r.reponse || "Agenda indisponible.", false); return; }
+  const signature = JSON.stringify([r.evenements, a.agendas, etat.annee, etat.mois, etat.choisi]);
+  if (signature === etat.signature) return;
+  etat.signature = signature;
+  etat.evenements = r.evenements;
+  etat.agendas = a.agendas || [];
+  dessiner();
+}
+
+function dessiner() {
+  $("titre").textContent = `Agenda — ${MOIS[etat.mois]} ${etat.annee}`;
+  const grille = $("mois");
+  grille.replaceChildren(...JOURS.map((j) => el("div", "nom-jour", j)));
+  const aujourdhui = iso(new Date());
+  for (const d of joursAffiches()) {
+    const j = iso(d);
+    const classes = ["jour"];
+    if (d.getMonth() !== etat.mois) classes.push("autre-mois");
+    if (j === aujourdhui) classes.push("aujourdhui");
+    if (j === etat.choisi) classes.push("choisi");
+    const case_ = el("button", classes.join(" "));
+    case_.setAttribute("aria-label", `${d.getDate()} ${MOIS[d.getMonth()]}`);
+    case_.append(el("span", "numero", String(d.getDate())));
+    const evs = evenementsDu(d);
+    const place = 5;
+    for (const e of evs.slice(0, evs.length > place ? place - 1 : place)) {
+      const ligne = el("div", e.journee ? "ev journee" : "ev");
+      ligne.style.borderLeftColor = couleur(e);
+      if (!e.journee && e.debut.slice(0, 10) === j) ligne.append(el("span", "h", heure(e.debut) + " "));
+      ligne.append(document.createTextNode(e.titre));
+      case_.append(ligne);
+    }
+    if (evs.length > place) case_.append(el("div", "plus", `+ ${evs.length - place + 1} autres`));
+    case_.addEventListener("click", () => choisir(j));
+    grille.append(case_);
+  }
+  dessinerJour();
+  ajusterHauteur();
+}
+
+function dessinerJour() {
+  const zone = $("jour-detail");
+  const d = jourDe(etat.choisi);
+  zone.replaceChildren(el("h2", null, `${JOURS[(d.getDay() + 6) % 7]} ${d.getDate()} ${MOIS[d.getMonth()]} ${d.getFullYear()}`));
+  const evs = evenementsDu(d);
+  if (!evs.length) zone.append(el("div", "vide", "Rien de prévu."));
+  for (const e of evs) {
+    const bloc = el("div", "detail");
+    bloc.style.borderLeftColor = couleur(e);
+    const quand = e.journee ? "Toute la journée"
+      : e.debut.slice(0, 10) === e.fin.slice(0, 10) ? `${heure(e.debut)} – ${heure(e.fin)}`
+      : `${e.debut.slice(8, 10)}/${e.debut.slice(5, 7)} ${heure(e.debut)} – ${e.fin.slice(8, 10)}/${e.fin.slice(5, 7)} ${heure(e.fin)}`;
+    bloc.append(el("div", "quand", quand), el("div", "titre", e.titre));
+    const info = [e.lieu ? "📍 " + e.lieu : "", e.description].filter(Boolean).join("\n");
+    if (info) bloc.append(el("div", "plus-info", info));
+    const actions = el("div", "actions");
+    actions.append(el("span", "quand", e.agenda));
+    const a = etat.agendas.find((x) => x.chemin === e.chemin);
+    if (!(a && a.lecture_seule)) {
+      const b = el("button", null, "🗑 Supprimer");
+      b.addEventListener("click", () => demanderSuppression(e));
+      actions.append(b);
+    }
+    bloc.append(actions);
+    zone.append(bloc);
+  }
+}
+
+function ajusterHauteur() {
+  // Le mois et le détail du jour prennent la hauteur qui reste : tout est visible sans défiler.
+  const haut = $("vue-agenda").getBoundingClientRect().top;
+  const h = Math.max(320, window.innerHeight - haut - 14);
+  $("mois").style.height = h + "px";
+  $("jour-detail").style.maxHeight = h + "px";
+}
+
+function choisir(jour) {
+  etat.choisi = jour;
+  const d = jourDe(jour);
+  const change = d.getFullYear() !== etat.annee || d.getMonth() !== etat.mois;
+  etat.annee = d.getFullYear(); etat.mois = d.getMonth();
+  history.replaceState(null, "", "#" + jour);
+  message("");
+  if (change) relever(); else { etat.signature = ""; relever(); }
+}
+function changerMois(sens) {
+  const d = new Date(etat.annee, etat.mois + sens, 1);
+  const auj = new Date();
+  choisir(d.getFullYear() === auj.getFullYear() && d.getMonth() === auj.getMonth() ? iso(auj) : iso(d));
+}
+function depuisAdresse() {
+  const h = decodeURIComponent(location.hash.slice(1));
+  choisir(/^\d{4}-\d{2}-\d{2}$/.test(h) ? h : iso(new Date()));
+}
+
+function montrer(vue) {
+  etat.vue = vue;
+  $("vue-agenda").hidden = vue !== "agenda";
+  $("vue-formulaire").hidden = vue !== "formulaire";
+  $("vue-question").hidden = vue !== "question";
+  for (const b of document.querySelectorAll(".entete button, .entete a")) b.hidden = vue !== "agenda";
+  if (vue === "agenda") { etat.signature = ""; relever(); releverGoogle(); }
+}
+
+// ------------------------------------------------------------------ ajouter / supprimer
+function formulaire() {
+  message("");
+  $("f-titre").value = ""; $("f-lieu").value = "";
+  $("f-date").value = etat.choisi;
+  $("f-journee").checked = false;
+  majJournee();
+  const choix = $("f-agenda");
+  choix.replaceChildren(...etat.agendas.filter((a) => !a.lecture_seule).map((a) => {
+    const o = el("option", null, a.nom); o.value = a.chemin; return o; }));
+  $("titre").textContent = "Nouveau rendez-vous";
+  montrer("formulaire");
+  $("f-titre").focus();
+}
+function majJournee() {
+  const j = $("f-journee").checked;
+  $("f-heure").disabled = j; $("f-duree").disabled = j;
+}
+async function valider() {
+  const r = await action("/agenda/ajouter", {
+    agenda: $("f-agenda").value, titre: $("f-titre").value, date: $("f-date").value,
+    heure: $("f-heure").value, duree: Number($("f-duree").value), journee: $("f-journee").checked,
+    lieu: $("f-lieu").value });
+  if (r.ok) { montrer("agenda"); choisir($("f-date").value); message(r.reponse, true); }
+}
+function demanderSuppression(e) {
+  etat.aSupprimer = e;
+  $("question").textContent = `Supprimer « ${e.titre} » (${e.journee ? "toute la journée" : heure(e.debut)}) ?`;
+  montrer("question");
+}
+async function supprimer() {
+  const e = etat.aSupprimer;
+  montrer("agenda");
+  await action("/agenda/supprimer", { chemin: e.chemin, ligne: e.ligne, titre: e.titre });
+  etat.signature = ""; relever();
+}
+
+// ------------------------------------------------------------------ taille du texte
+function taille(sens) {
+  const actuelle = Number(localStorage.getItem("nestor.taille")) || 16;
+  let i = TAILLES.indexOf(actuelle);
+  if (i < 0) i = TAILLES.indexOf(16);
+  i = Math.max(0, Math.min(TAILLES.length - 1, i + sens));
+  localStorage.setItem("nestor.taille", TAILLES[i]);
+  document.documentElement.style.setProperty("--taille", TAILLES[i] + "px");
+  $("plus-petit").disabled = i === 0;
+  $("plus-grand").disabled = i === TAILLES.length - 1;
+  ajusterHauteur();
+}
+
+// ------------------------------------------------------------------ Google (facultatif)
+const google = { etat: null };
+async function releverGoogle() {
+  let r;
+  try { r = await (await fetch("/google/etat")).json(); } catch (e) { return; }
+  google.etat = r.ok ? r : null;
+  const b = $("bouton-google");
+  b.hidden = !(r.ok && (r.client || r.connecte)) || etat.vue !== "agenda";
+  if (!r.ok) return;
+  b.disabled = r.connexion_en_cours;
+  b.textContent = r.connexion_en_cours ? "☁ Connexion en cours…"
+    : !r.connecte ? "☁ Connecter Google"
+    : r.agenda_a_autoriser ? "☁ Autoriser l'agenda Google"
+    : r.erreur ? "☁ Google ⚠"
+    : r.derniere ? `☁ Google ✓ ${r.derniere}` : "☁ Google";
+  b.title = r.erreur || "";
+  if (r.erreur) b.title = r.erreur;
+}
+async function clicGoogle() {
+  const g = google.etat;
+  if (!g) return;
+  if (!g.connecte || g.agenda_a_autoriser) await action("/google/connecter", {});
+  else {
+    message("Synchronisation avec Google…", true);
+    await action("/google/synchroniser", {});
+    etat.signature = ""; relever();
+  }
+  releverGoogle();
+}
+
+$("precedent").addEventListener("click", () => changerMois(-1));
+$("suivant").addEventListener("click", () => changerMois(1));
+$("aujourdhui").addEventListener("click", () => choisir(iso(new Date())));
+$("bouton-ajouter").addEventListener("click", formulaire);
+$("f-journee").addEventListener("change", majJournee);
+$("valider").addEventListener("click", valider);
+$("annuler").addEventListener("click", () => { message(""); montrer("agenda"); });
+$("f-titre").addEventListener("keydown", (ev) => { if (ev.key === "Enter") valider(); });
+$("oui").addEventListener("click", supprimer);
+$("non").addEventListener("click", () => { message("Annulé : rien n'a changé.", true); montrer("agenda"); });
+$("plus-petit").addEventListener("click", () => taille(-1));
+$("plus-grand").addEventListener("click", () => taille(1));
+$("bouton-google").addEventListener("click", clicGoogle);
+window.addEventListener("resize", ajusterHauteur);
+window.addEventListener("hashchange", depuisAdresse);
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape" && etat.vue !== "agenda") { message(""); montrer("agenda"); }
+});
+taille(0);
+depuisAdresse();
+releverGoogle();
+setInterval(relever, 10000);
+setInterval(releverGoogle, 5000);
+</script>
+</body>
+</html>

@@ -54,6 +54,10 @@ Prunel (regard)  ─┼─►  Nestor (http://127.0.0.1:8765)  ─►  prises et
 | « partage la liste des courses », « envoie les courses par mail » | ouvre WhatsApp (ou un courrier) avec la liste écrite |
 | « ajoute une tâche » | demande son nom, puis « quand voulez-vous un rappel ? » (« demain à 10 heures », « lundi prochain », « dans 2 heures », « pas de rappel ») |
 | « ajoute une tâche appeler Paul jeudi à 14 h » | tout en une phrase |
+| « ajoute un rendez-vous chez le dentiste mardi à 10 h » | ajoute à l'agenda (sinon demande le nom, le jour, l'heure ou « toute la journée ») |
+| « qu'est-ce que j'ai demain ? », « quel est mon programme lundi ? » | les rendez-vous du jour (réponse écrite) et la page de l'agenda |
+| « quels sont les rendez-vous de la semaine ? » | les 7 prochains jours (« de la semaine prochaine » : lundi à dimanche prochains) |
+| « montre l'agenda (du mois prochain) » | ouvre la page de l'agenda |
 
 Rappels : la date est rangée dans la note (`- [ ] Appeler Paul ⏰ 2026-12-10 14:00`) et
 s'affiche sur la page (en orange une fois passée). À l'heure dite, Nestor montre une
@@ -214,6 +218,30 @@ rappel à 9 h). Chaque note garde l'identifiant de sa tâche Google en commentai
 (`<!--gt:…-->`), invisible sur la page. Code : `nestor/google_taches.py` ; adresses
 `GET /google/etat`, `POST /google/connecter`, `/google/synchroniser`, `/google/deconnecter`.
 
+## Agenda
+
+Page `/agenda` : le mois entier ; un clic sur un jour montre ses rendez-vous à droite
+(lieu, description, 🗑 Supprimer avec confirmation) ; ➕ Rendez-vous (jour, heure, durée ou
+toute la journée, lieu, agenda). Une notification Windows avec son prévient **1 heure avant**
+chaque rendez-vous (pas pour ceux « toute la journée »).
+
+Fichiers : `Documents\Nestor\Agenda\<agenda>.md`, un rendez-vous par ligne, rangés par date :
+
+    - 2026-12-08 10:00-11:00 Dentiste
+      Lieu : 12 rue des Lilas
+    - 2026-12-25 Noël
+    - 2026-12-24..2026-12-26 Vacances
+
+Avec Google (même connexion que pour les tâches, il faut avoir activé « Google Calendar API »
+dans la console et cliqué une fois **☁ Autoriser l'agenda Google**) : chaque agenda Google a
+son fichier (l'agenda principal va avec `Principal`), dans les deux sens. Les agendas que Google
+interdit de modifier (jours fériés, agendas partagés en lecture) sont seulement recopiés. Seuls
+les rendez-vous des 30 derniers jours et des ~13 mois à venir sont synchronisés ; un rendez-vous
+répété donne une ligne par occurrence. Code : `nestor/agenda.py`, `nestor/google_agenda.py` ;
+adresses `GET /agenda/agendas`, `GET /agenda/evenements?debut=…&fin=…`,
+`POST /agenda/ajouter {agenda, titre, date, heure, duree, journee, lieu}`,
+`POST /agenda/supprimer {chemin, ligne, titre}`.
+
 ## Historique de consommation
 
 À chaque relevé (toutes les 15 s), Nestor enregistre la puissance des prises qui la mesurent,
@@ -267,8 +295,11 @@ Fait :
 8. ~~Page web de réglages : compte Tuya, ajout des appareils, pièces, prise mère,
    protections, édition des appareils.~~ D'autres marques et protocoles un jour.
 
+17. ~~Agenda local (page du mois, voix, rappel 1 h avant), synchronisé dans les deux sens
+    avec tous les agendas Google, facultatif.~~ Plus tard : déplacer / annuler un
+    rendez-vous à la voix, le modifier sur la page.
+
 À faire (assistant) :
-17. **Agenda** local, synchronisé dans les deux sens avec Google Agenda, facultatif.
 18. Tri des tâches **par date** ou **par priorité** (après l'étape 16, quand les tâches
     auront une date et une priorité).
 19. **Google Keep** : synchroniser les listes, si possible. L'API officielle de Keep semble

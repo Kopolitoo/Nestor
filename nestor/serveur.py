@@ -41,6 +41,10 @@ Adresses (réponses en JSON) :
        /notes/renommer-groupe {groupe, nom}
   GET  /notes/partage?chemin=<chemin>&faits=1 -> le texte à partager (faits=1 : avec les cochés)
   POST /notes/partager {chemin, canal: "whatsapp"|"email", faits} -> ouvre WhatsApp / le courrier
+  GET  /agenda                        -> page de l'agenda (mois)
+  GET  /agenda/agendas, /agenda/evenements?debut=AAAA-MM-JJ&fin=AAAA-MM-JJ
+  POST /agenda/ajouter {agenda, titre, date, heure, duree (min), journee, lieu},
+       /agenda/supprimer {chemin, ligne, titre}
   GET  /google/etat                   -> {client, connecte, connexion_en_cours, erreur, derniere}
   POST /google/connecter, /google/synchroniser, /google/deconnecter  (Google Tasks, facultatif)
   POST /reglages/tuya/qr {code}, /reglages/tuya/annuler, /reglages/tuya/ajouter {ref}
@@ -62,6 +66,7 @@ import json
 import logging
 import socket
 import time
+from datetime import date, datetime, time as dtime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
@@ -80,6 +85,7 @@ PAGE_HISTORIQUE = Path(__file__).with_name("historique.html")
 PAGE_MAISON = Path(__file__).with_name("maison.html")
 PAGE_REGLAGES = Path(__file__).with_name("reglages.html")
 PAGE_NOTES = Path(__file__).with_name("notes.html")
+PAGE_AGENDA = Path(__file__).with_name("agenda.html")
 # La page n'a le droit de parler qu'à Nestor ; rien d'extérieur (ni police, ni script).
 CSP_PAGE = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
             "connect-src 'self'; img-src data:; frame-ancestors 'none'")
@@ -90,12 +96,12 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                   reglages: Reglages | None = None,
                   carnet: Carnet | None = None,
                   assistant: Assistant | None = None,
-                  google=None) -> ThreadingHTTPServer:
+                  google=None, agenda=None) -> ThreadingHTTPServer:
     """`reglages`, `carnet` : None = page désactivée (tests qui n'en ont pas besoin).
     `assistant` : comprend les phrases (notes, puis domotique) ; créé ici s'il manque.
     `google` : synchro Google Tasks (google_taches.Google), facultative."""
     if assistant is None:
-        assistant = Assistant(maison, carnet)
+        assistant = Assistant(maison, carnet, agenda=agenda)
 
     class Gestionnaire(BaseHTTPRequestHandler):
         server_version = f"Nestor/{__version__}"
@@ -281,6 +287,47 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                                         "Fichier des notes inaccessible, voir le journal de Nestor."})
             return self._json(404, {"ok": False, "reponse": "Adresse inconnue."})
 
+        def _agenda(self, p: list[str], methode: str, corps: dict | None = None):
+            if agenda is None:
+                return self._json(503, {"ok": False, "reponse": "Agenda désactivé."})
+            try:
+                if methode == "GET" and p == ["agenda", "agendas"]:
+                    return self._json(200, {"ok": True, "agendas": agenda.agendas()})
+                if methode == "GET" and p == ["agenda", "evenements"]:
+                    q = parse_qs(urlparse(self.path).query)
+                    debut = date.fromisoformat((q.get("debut") or [""])[0])
+                    fin = date.fromisoformat((q.get("fin") or [""])[0])
+                    if not debut < fin <= debut + timedelta(days=400):
+                        raise ValueError("période")
+                    return self._json(200, {"ok": True, "evenements": [
+                        e.en_dict() for e in agenda.evenements(debut, fin)]})
+                if methode == "POST" and p == ["agenda", "ajouter"]:
+                    jour = date.fromisoformat(str(corps.get("date") or ""))
+                    journee = corps.get("journee") is True
+                    if journee:
+                        debut, fin = datetime.combine(jour, dtime(0)), None
+                    else:
+                        debut = datetime.combine(jour, dtime.fromisoformat(str(corps.get("heure") or "")))
+                        fin = debut + timedelta(minutes=max(5, min(24 * 60, int(corps.get("duree") or 60))))
+                    ev = agenda.ajouter(str(corps.get("agenda") or "Principal"), corps.get("titre"),
+                                        debut, fin, journee, str(corps.get("lieu") or ""))
+                    quand = "toute la journée" if journee else f"à {ev.debut:%H:%M}"
+                    return self._json(200, {"ok": True, "reponse":
+                                            f"« {ev.titre} » ajouté le {ev.debut:%d/%m} {quand}."})
+                if methode == "POST" and p == ["agenda", "supprimer"]:
+                    ev = agenda.supprimer(str(corps.get("chemin") or ""), int(corps.get("ligne")),
+                                          str(corps.get("titre") or ""))
+                    return self._json(200, {"ok": True, "reponse": f"« {ev.titre} » supprimé."})
+            except RefusNote as e:
+                return self._json(200, {"ok": False, "reponse": str(e)})
+            except (TypeError, ValueError):
+                return self._json(400, {"ok": False, "reponse": "Demande illisible."})
+            except OSError:
+                log.exception("Agenda : fichier illisible ou impossible à écrire")
+                return self._json(500, {"ok": False, "reponse":
+                                        "Fichier de l'agenda inaccessible, voir le journal de Nestor."})
+            return self._json(404, {"ok": False, "reponse": "Adresse inconnue."})
+
         def _google(self, p: list[str], methode: str):
             if google is None:
                 return self._json(503, {"ok": False, "reponse": "Google désactivé."})
@@ -333,6 +380,10 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                 return self._html(PAGE_REGLAGES.read_bytes())
             if p == ["notes"]:
                 return self._html(PAGE_NOTES.read_bytes())
+            if p == ["agenda"]:
+                return self._html(PAGE_AGENDA.read_bytes())
+            if p and p[0] == "agenda":
+                return self._agenda(p, "GET")
             if p and p[0] == "notes":
                 return self._notes_get(p)
             if p and p[0] == "reglages":
@@ -398,6 +449,10 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                 return self._notes_post(p, corps)
             if p and p[0] == "google":
                 return self._google(p, "POST")
+            if p and p[0] == "agenda":
+                if google is not None:
+                    google.synchroniser_bientot()
+                return self._agenda(p, "POST", corps)
             if len(p) == 3 and p[0] == "imprimantes" and p[2] == "etat":
                 return self._json(200, maison.executer("impression", p[1]).en_dict())
             return self._json(404, {"ok": False, "reponse": "Adresse inconnue."})

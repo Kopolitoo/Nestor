@@ -32,12 +32,14 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from . import google_agenda
 from .dates import HEURE_PAR_DEFAUT
 from .notes import Carnet, RefusNote
 
 log = logging.getLogger("nestor.google")
 
-PORTEE = ["https://www.googleapis.com/auth/tasks"]
+PORTEE_TACHES = "https://www.googleapis.com/auth/tasks"
+PORTEES = [PORTEE_TACHES, google_agenda.PORTEE]
 API = "https://tasks.googleapis.com/tasks/v1"
 INTERVALLE_S = 300            # synchro complète toutes les 5 minutes
 VERIFICATION_S = 30           # et dès qu'une liste synchronisée change ici
@@ -203,12 +205,16 @@ def synchroniser_liste(carnet: Carnet, chemin: str, api: ApiTaches, liste_id: st
 class Google:
     """Connexion, état et fil de synchronisation."""
 
-    def __init__(self, carnet: Carnet, dossier: Path | None = None, fabrique_api=None) -> None:
+    def __init__(self, carnet: Carnet, dossier: Path | None = None, fabrique_api=None,
+                 agenda=None, fabrique_api_agenda=None) -> None:
         self.carnet = carnet
+        self.agenda = agenda                        # agenda.Agenda, ou None
         self.dossier = Path(dossier) if dossier else carnet.racine.parent
         self.jeton = self.dossier / "google_jeton.json"
         self.fichier_etat = self.dossier / "google_synchro.json"
         self._fabrique_api = fabrique_api or self._api_reelle
+        self._fabrique_api_agenda = fabrique_api_agenda or (
+            lambda: google_agenda.ApiAgenda(self._session(), ErreurGoogle))
         self._verrou = threading.Lock()
         self._arret = threading.Event()
         self._reveil = threading.Event()
@@ -217,6 +223,8 @@ class Google:
         self.derniere = ""                          # heure de la dernière synchro réussie
         self._dates_fichiers: dict[str, float] = {}
         self.etat = self._charger_etat()
+        if self.agenda is not None:
+            google_agenda.appliquer_reglages(self.agenda, self.etat["agendas"])
 
     # ------------------------------------------------------------ fichiers
     def client(self) -> Path | None:
@@ -231,6 +239,7 @@ class Google:
             etat = {}
         etat.setdefault("listes", {c: {"google": g, "instantane": {}}
                                    for c, g in LISTES_PAR_DEFAUT.items()})
+        etat.setdefault("agendas", {})
         return etat
 
     def _enregistrer_etat(self) -> None:
@@ -241,10 +250,23 @@ class Google:
     def connecte(self) -> bool:
         return self.jeton.is_file()
 
+    def agenda_autorise(self) -> bool:
+        """L'accès à Google Agenda a-t-il été donné ? (connexion faite avant l'étape 17 :
+        seulement les tâches ; il faut se reconnecter une fois)."""
+        try:
+            portees = json.loads(self.jeton.read_text(encoding="utf-8")).get("scopes") or []
+        except (OSError, ValueError, AttributeError):
+            return False
+        return google_agenda.PORTEE in portees
+
     def resume(self) -> dict:
         return {"client": self.client() is not None, "connecte": self.connecte(),
+                "agenda": self.agenda is not None and self.agenda_autorise(),
+                "agenda_a_autoriser": self.agenda is not None and self.connecte()
+                and not self.agenda_autorise(),
                 "connexion_en_cours": self.connexion_en_cours, "erreur": self.erreur,
-                "derniere": self.derniere, "listes": sorted(self.etat["listes"])}
+                "derniere": self.derniere, "listes": sorted(self.etat["listes"]),
+                "agendas": sorted(self.etat["agendas"])}
 
     # ------------------------------------------------------------ connexion
     def connecter(self) -> None:
@@ -261,14 +283,14 @@ class Google:
         def attendre():
             try:
                 from google_auth_oauthlib.flow import InstalledAppFlow
-                flux = InstalledAppFlow.from_client_secrets_file(str(client), PORTEE)
+                flux = InstalledAppFlow.from_client_secrets_file(str(client), PORTEES)
                 acces = flux.run_local_server(
                     host="127.0.0.1", port=0, open_browser=True, timeout_seconds=300,
                     authorization_prompt_message="",
-                    success_message="Nestor est connecté à Google Tasks. "
+                    success_message="Nestor est connecté à Google (tâches et agenda). "
                                     "Vous pouvez fermer cette page.")
                 self.jeton.write_text(acces.to_json(), encoding="utf-8")
-                log.info("Connecté à Google Tasks")
+                log.info("Connecté à Google")
                 self.synchroniser_bientot()
             except Exception as ex:                 # refus, délai dépassé, réseau…
                 log.exception("Connexion à Google impossible")
@@ -280,20 +302,23 @@ class Google:
     def deconnecter(self) -> None:
         with self._verrou:
             self.jeton.unlink(missing_ok=True)
-            for x in self.etat["listes"].values():
+            for x in list(self.etat["listes"].values()) + list(self.etat["agendas"].values()):
                 x["instantane"] = {}
             self._enregistrer_etat()
         self.derniere = ""
         log.info("Déconnecté de Google Tasks")
 
-    def _api_reelle(self) -> ApiTaches:
+    def _session(self):
         from google.auth.transport.requests import AuthorizedSession, Request
         from google.oauth2.credentials import Credentials
-        acces = Credentials.from_authorized_user_file(str(self.jeton), PORTEE)
+        acces = Credentials.from_authorized_user_file(str(self.jeton))   # portées du jeton
         if not acces.valid:
             acces.refresh(Request())
             self.jeton.write_text(acces.to_json(), encoding="utf-8")
-        return ApiTaches(AuthorizedSession(acces))
+        return AuthorizedSession(acces)
+
+    def _api_reelle(self) -> ApiTaches:
+        return ApiTaches(self._session())
 
     # ------------------------------------------------------------ synchronisation
     def synchroniser(self) -> dict:
@@ -317,6 +342,10 @@ class Google:
                     self._dates_fichiers[chemin] = self._date_fichier(chemin)
                     for k in total:
                         total[k] += compte[k]
+                if self.agenda is not None and self.agenda_autorise():
+                    compte = self._synchroniser_agendas()
+                    for k in total:
+                        total[k] += compte[k]
             except Exception as ex:
                 self.erreur = _message(ex)
                 raise
@@ -324,6 +353,22 @@ class Google:
         self.derniere = datetime.now().strftime("%H:%M")
         if any(total.values()):
             log.info("Synchro Google : %s", total)
+        return total
+
+    def _synchroniser_agendas(self) -> dict:
+        total = {"vers_google": 0, "depuis_google": 0}
+        api = self._fabrique_api_agenda()
+        agendas = self.etat["agendas"]
+        google_agenda.suivre_agendas(self.agenda, api, agendas)
+        self._enregistrer_etat()
+        for chemin, x in agendas.items():
+            x["instantane"], compte = google_agenda.synchroniser_agenda(
+                self.agenda, chemin, api, x["google"], x["instantane"],
+                bool(x.get("lecture_seule")))
+            self._enregistrer_etat()
+            self._dates_fichiers["agenda:" + chemin] = self._date_fichier("agenda:" + chemin)
+            for k in total:
+                total[k] += compte[k]
         return total
 
     def _suivre_listes_google(self, api) -> None:
@@ -368,6 +413,8 @@ class Google:
 
     def _date_fichier(self, chemin: str) -> float:
         try:
+            if chemin.startswith("agenda:"):
+                return (self.agenda.racine / (chemin[7:] + ".md")).stat().st_mtime
             return (self.carnet.racine / (chemin + ".md")).stat().st_mtime
         except OSError:
             return 0.0
@@ -386,8 +433,9 @@ class Google:
         derniere_complete = 0.0
         while not self._arret.is_set():
             if self.connecte():
+                suivis = list(self.etat["listes"]) + ["agenda:" + c for c in self.etat["agendas"]]
                 change = any(self._date_fichier(c) != self._dates_fichiers.get(c)
-                             for c in self.etat["listes"])
+                             for c in suivis)
                 if change or time.monotonic() - derniere_complete >= INTERVALLE_S \
                         or self._reveil.is_set():
                     self._reveil.clear()
@@ -401,6 +449,9 @@ class Google:
 
 def _message(ex: Exception) -> str:
     nom = type(ex).__name__
+    if "accessNotConfigured" in str(ex) or "SERVICE_DISABLED" in str(ex):
+        return ("Activez « Google Calendar API » dans la console Google Cloud "
+                "(API et services, Bibliothèque).")
     if nom == "RefreshError":
         return "Google a retiré l'accès : reconnectez Nestor à Google."
     if nom in ("ConnectionError", "Timeout", "ReadTimeout", "ConnectTimeout"):

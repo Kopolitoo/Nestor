@@ -96,6 +96,7 @@
     <button id="plus-grand" aria-label="Texte plus grand">A+</button>
     <button id="bouton-nouvelle">➕ Nouvelle liste</button>
     <button id="bouton-google" hidden>☁ Google</button>
+    <a class="bouton" href="/agenda">📅 Agenda</a>
     <a class="bouton" href="/">🏠 Maison</a>
   </div>
   <div class="message" id="message" role="status" aria-live="polite"></div>
@@ -602,6 +603,7 @@ async function releverGoogle() {
   b.disabled = r.connexion_en_cours;
   b.textContent = r.connexion_en_cours ? "☁ Connexion en cours…"
     : !r.connecte ? "☁ Connecter Google"
+    : r.agenda_a_autoriser ? "☁ Autoriser l'agenda Google"
     : r.erreur ? "☁ Google ⚠"
     : r.derniere ? `☁ Google ✓ ${r.derniere}` : "☁ Google";
   b.title = r.erreur || (r.connecte ? "Synchroniser maintenant avec Google Tasks" : "");
@@ -609,7 +611,7 @@ async function releverGoogle() {
 async function clicGoogle() {
   const g = google.etat;
   if (!g) return;
-  if (!g.connecte) {
+  if (!g.connecte || g.agenda_a_autoriser) {
     await action("/google/connecter", {});
   } else {
     message("Synchronisation avec Google…", true);

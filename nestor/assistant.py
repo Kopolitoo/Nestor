@@ -5,6 +5,10 @@
     « montre la liste des courses »            -> page des notes dans le navigateur
     « ajoute une tâche »                       -> questions : son nom, puis le rappel
     « partage la liste des courses (par mail) » -> WhatsApp (ou le courrier) s'ouvre, liste écrite
+    « ajoute un rendez-vous chez le dentiste mardi à 10 h » -> agenda (questions si besoin)
+    « qu'est-ce que j'ai demain ? », « quels sont les rendez-vous de la semaine ? »
+                                               -> la réponse écrite, et la page de l'agenda
+    « montre l'agenda (du mois prochain) »     -> page de l'agenda
     tout le reste                              -> domotique (« allume la lumière »…)
 
 Questions de suivi : la réponse porte « question » et « attente: texte ». Vocea montre la
@@ -22,10 +26,11 @@ import threading
 import time
 import webbrowser
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime, time as heure, timedelta
 from urllib.parse import quote
 
 from . import dates
+from .agenda import AGENDA_PRINCIPAL, Agenda
 from .maison import Maison, Resultat
 from .notes import Carnet, RefusNote
 from .phrases import MOT_CLE
@@ -35,6 +40,7 @@ log = logging.getLogger("nestor.assistant")
 
 DUREE_QUESTION_S = 60
 ADRESSE_NOTES = "http://127.0.0.1:8765/notes"
+ADRESSE_AGENDA = "http://127.0.0.1:8765/agenda"
 LISTE_TACHES = "Tâches"
 
 _ANNULER = {"annule", "annuler", "annulez", "laisse tomber", "stop", "rien", "abandonne",
@@ -54,6 +60,27 @@ _CANAUX = {("par", "whatsapp"): "whatsapp", ("sur", "whatsapp"): "whatsapp",
            ("par", "courriel"): "email", ("par", "message"): "whatsapp"}
 _MONTRER = ("montre", "montrer", "montrez", "affiche", "afficher", "affichez", "ouvre", "ouvrir",
             "ouvrez", "voir", "lis", "lire")
+_RDV = (("un", "rendez", "vous"), ("un", "nouveau", "rendez", "vous"), ("rendez", "vous"),
+        ("un", "rdv"), ("rdv",), ("un", "evenement"), ("un", "nouvel", "evenement"))
+_VERBES_RDV = _CREER + _AJOUTER + ("prends", "prendre", "programme", "programmer", "planifie",
+                                   "planifier", "fixe", "fixer")
+# « qu'est-ce que j'ai demain ? », « quels sont les rendez-vous de la semaine ? »
+_PROGRAMME = (("qu", "est", "ce", "que", "j", "ai"), ("qu", "est", "ce", "qu", "il", "y", "a"),
+              ("qu", "ai", "je"), ("j", "ai", "quoi"), ("quel", "est", "mon", "programme"),
+              ("quel", "est", "le", "programme"), ("c", "est", "quoi", "mon", "programme"),
+              ("quels", "sont", "mes", "rendez", "vous"), ("quels", "sont", "les", "rendez", "vous"),
+              ("quels", "rendez", "vous"), ("liste", "les", "rendez", "vous"),
+              ("liste", "mes", "rendez", "vous"), ("donne", "moi", "les", "rendez", "vous"),
+              ("donne", "moi", "mes", "rendez", "vous"), ("mes", "rendez", "vous"),
+              ("les", "rendez", "vous"), ("mon", "programme"), ("le", "programme"))
+_AGENDA = (("l", "agenda"), ("mon", "agenda"), ("agenda",), ("le", "calendrier"),
+           ("mon", "calendrier"), ("calendrier",), ("mes", "rendez", "vous"), ("les", "rendez", "vous"))
+_TOUTE_LA_JOURNEE = {"toute la journee", "la journee", "journee entiere", "toute la journee entiere",
+                     "pas d heure", "sans heure", "aucune heure", "jour entier"}
+_JOURS_COURTS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
+_MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre",
+         "octobre", "novembre", "décembre"]
+
 _NOMMEE = (("qui", "s", "appelle"), ("qui", "s", "appellera"), ("appelee",), ("appele",),
            ("nommee",), ("nomme",), ("intitulee",), ("intitule",))
 # « … à la liste des courses », « … dans mes idées », « … aux courses »
@@ -108,9 +135,11 @@ def _question(texte: str) -> Resultat:
 
 
 class Assistant:
-    def __init__(self, maison: Maison, carnet: Carnet | None, ouvrir=webbrowser.open) -> None:
+    def __init__(self, maison: Maison, carnet: Carnet | None, ouvrir=webbrowser.open,
+                 agenda: Agenda | None = None) -> None:
         self.maison = maison
         self.carnet = carnet
+        self.agenda = agenda
         self.ouvrir = ouvrir
         self._question: _Question | None = None
         self._verrou = threading.Lock()
@@ -120,6 +149,13 @@ class Assistant:
         m = _Mots.de(texte)
         if m.simples and m.simples[0] == MOT_CLE:
             m = _Mots(m.dits[1:], m.simples[1:])
+        if self.agenda is not None and m.simples:
+            try:
+                r = self._agenda(m)
+            except RefusNote as e:
+                return Resultat(False, str(e))
+            if r is not None:
+                return r
         if self.carnet is not None and m.simples:
             try:
                 r = self._notes(m)
@@ -147,6 +183,8 @@ class Assistant:
         m = _Mots.de(texte)
         if m.simples and m.simples[0] == MOT_CLE:
             m = _Mots(m.dits[1:], m.simples[1:])
+        if self.agenda is not None and self._intention_agenda(m) is not None:
+            return {"compris": True, "intention": {"action": self._intention_agenda(m)[0]}}
         if self.carnet is not None and self._intention_notes(m) is not None:
             return {"compris": True, "intention": {"action": self._intention_notes(m)}}
         return self.maison.comprendre(texte)
@@ -305,6 +343,27 @@ class Assistant:
                 return Resultat(False, f"Je ne trouve pas la liste « {m.texte()} ». Dans quelle liste ?",
                                 details={"question": "Dans quelle liste ?", "attente": "texte"})
             return self._ajouter(chemin, q.donnees["note"])
+        if q.etape == "rdv_nom":
+            if q.donnees.get("quand"):          # le jour était déjà dit
+                return self._rendez_vous(m.texte(), datetime.fromisoformat(q.donnees["quand"]),
+                                         q.donnees["heure_dite"])
+            return self._rendez_vous(*dates.extraire_detail(m.texte()))
+        if q.etape == "rdv_quand":
+            quand, heure_dite = dates.analyser(texte)
+            if quand is None:
+                return self._redemander(q, "Je n'ai pas compris la date. Quand ? "
+                                        "Par exemple « mardi à 10 heures ».")
+            return self._rendez_vous(q.donnees["nom"], quand, heure_dite)
+        if q.etape == "rdv_heure":
+            jour = datetime.fromisoformat(q.donnees["jour"])
+            if simple in _TOUTE_LA_JOURNEE:
+                return self._rendez_vous(q.donnees["nom"], jour, False, journee=True)
+            quand, heure_dite = dates.analyser(texte, jour.replace(hour=0))
+            if quand is None or not heure_dite:
+                return self._redemander(q, "Je n'ai pas compris l'heure. À quelle heure ? "
+                                        "Ou dites « toute la journée ».")
+            return self._rendez_vous(q.donnees["nom"], datetime.combine(jour.date(), quand.time()),
+                                     True)
         if q.etape == "nom_tache":
             return self._nom_de_tache(m.texte())
         if q.etape == "rappel":
@@ -322,6 +381,98 @@ class Assistant:
             r.reponse = f"Date non comprise : {r.reponse[:-1]}, sans rappel."
             return r
         return Resultat(False, "Question inconnue.")
+
+    def _redemander(self, q: _Question, texte: str) -> Resultat:
+        if q.donnees.get("redemande"):
+            return Resultat(False, "Rendez-vous non ajouté : je n'ai pas compris.")
+        return self._demander(q.etape, texte, **q.donnees, redemande=True)
+
+    # ------------------------------------------------------------ agenda
+    def _intention_agenda(self, m: _Mots) -> tuple[str, int] | None:
+        """-> (intention, indice du mot qui suit) : « rendez_vous », « programme », « agenda »."""
+        s = m.simples
+        if s[0] in _VERBES_RDV:
+            for rdv in _RDV:
+                if m.commence(rdv, 1):
+                    return "rendez_vous", m.avance(rdv, 1)
+        for debut in _PROGRAMME:
+            if m.commence(debut):
+                return "programme", m.avance(debut, 0)
+        if s[0] in _MONTRER:
+            for a in (("moi",) + x for x in _AGENDA):
+                if m.commence(a, 1):
+                    return "agenda", m.avance(a, 1)
+            for a in _AGENDA:
+                if m.commence(a, 1):
+                    return "agenda", m.avance(a, 1)
+        return None
+
+    def _agenda(self, m: _Mots) -> Resultat | None:
+        trouve = self._intention_agenda(m)
+        if trouve is None:
+            return None
+        intention, i = trouve
+        if intention == "rendez_vous":
+            nom, quand, heure_dite = dates.extraire_detail(m.texte(i), debut=0)
+            return self._rendez_vous(nom, quand, heure_dite)
+        if intention == "programme":
+            return self._programme(" ".join(m.simples[i:]))
+        # montrer l'agenda (« du mois prochain », « de la semaine prochaine », « de mardi »)
+        jour = _periode(" ".join(m.simples[i:]))[0] if i < len(m.simples) else None
+        adresse = ADRESSE_AGENDA + (f"#{jour:%Y-%m-%d}" if jour else "")
+        self.ouvrir(adresse)
+        return Resultat(True, "J'ouvre l'agenda.", details={"ouvrir": adresse})
+
+    def _rendez_vous(self, nom: str, quand: datetime | None = None, heure_dite: bool = False,
+                     journee: bool = False) -> Resultat:
+        nom = nom.strip(" ,;:.!?…")
+        if not nom:
+            if quand is not None:
+                return self._demander("rdv_nom", "Quel rendez-vous ?", quand=quand.isoformat(),
+                                      heure_dite=heure_dite)
+            return self._demander("rdv_nom", "Quel rendez-vous voulez-vous ajouter ?")
+        if quand is None:
+            return self._demander("rdv_quand", f"« {nom} » : quel jour et à quelle heure ?", nom=nom)
+        if not heure_dite and not journee:
+            return self._demander("rdv_heure", f"« {nom} » {_jour_dit(quand.date())} : à quelle "
+                                  "heure ? Ou dites « toute la journée ».", nom=nom,
+                                  jour=quand.isoformat())
+        chemin = self._agenda_par_defaut()
+        ev = self.agenda.ajouter(chemin, nom, quand, journee=journee)
+        quand_dit = _jour_dit(ev.debut.date()) + ("" if journee else f" à {_heure_dite(ev.debut)}")
+        return Resultat(True, f"Rendez-vous « {ev.titre} » ajouté {quand_dit}.",
+                        details={"agenda": chemin, "debut": ev.debut.isoformat()})
+
+    def _agenda_par_defaut(self) -> str:
+        agendas = [a["chemin"] for a in self.agenda.agendas() if not a["lecture_seule"]]
+        if AGENDA_PRINCIPAL in agendas:
+            return AGENDA_PRINCIPAL
+        if agendas:
+            return agendas[0]
+        return self.agenda.creer(AGENDA_PRINCIPAL)
+
+    def _programme(self, reste: str) -> Resultat:
+        debut, nb_jours, dit = _periode(reste)
+        if debut is None:
+            return Resultat(False, "Je n'ai pas compris quel jour.")
+        evenements = self.agenda.evenements(debut, debut + timedelta(days=nb_jours))
+        adresse = f"{ADRESSE_AGENDA}#{debut:%Y-%m-%d}"
+        self.ouvrir(adresse)
+        if not evenements:
+            return Resultat(True, f"Rien de prévu {dit}.", details={"ouvrir": adresse})
+        if nb_jours == 1:
+            texte = f"{dit[0].upper()}{dit[1:]} : " + " ; ".join(_court(e, debut) for e in evenements)
+        else:
+            par_jour = []
+            for k in range(nb_jours):
+                jour = debut + timedelta(days=k)
+                ceux = [e for e in evenements
+                        if e.debut.date() <= jour and (e.fin.date() > jour or e.debut.date() == jour)]
+                if ceux:
+                    par_jour.append(f"{_JOURS_COURTS[jour.weekday()]} {jour.day} : "
+                                    + ", ".join(_court(e, jour) for e in ceux))
+            texte = f"{dit[0].upper()}{dit[1:]} : " + " ; ".join(par_jour)
+        return Resultat(True, texte + ".", details={"ouvrir": adresse, "nombre": len(evenements)})
 
     def _nom_de_tache(self, nom: str) -> Resultat:
         """« appeler le déménageur demain à 10 heures » : le rappel est déjà dit."""
@@ -360,3 +511,59 @@ def _nom_et_groupe(m: _Mots, i: int) -> tuple[str, str]:
 def _parle_de_notes(simples: list[str]) -> bool:
     return " ".join(simples) in ("les notes", "mes notes", "notes", "les listes", "mes listes",
                                  "moi les notes", "moi mes listes", "moi les listes")
+
+
+# ---------------------------------------------------------------- agenda : jours dits
+def _jour_dit(jour: date) -> str:
+    """« aujourd'hui », « demain (lundi 7 décembre) », « mardi 8 décembre »."""
+    auj = date.today()
+    nom = f"{_JOURS_COURTS[jour.weekday()]} {jour.day} {_MOIS[jour.month - 1]}"
+    if jour.year != auj.year:
+        nom += f" {jour.year}"
+    if jour == auj:
+        return "aujourd'hui"
+    if jour == auj + timedelta(days=1):
+        return f"demain ({nom})"
+    return nom
+
+
+def _heure_dite(d: datetime) -> str:
+    return f"{d.hour} h" + (f" {d.minute:02d}" if d.minute else "")
+
+
+def _court(e, jour: date) -> str:
+    if e.journee or (e.debut.date() < jour):
+        return e.titre
+    return f"{_heure_dite(e.debut)} {e.titre}"
+
+
+def _periode(reste: str) -> tuple[date | None, int, str]:
+    """« demain » -> (demain, 1 jour, « demain (lundi 7 décembre) ») ; « de la semaine » -> les
+    7 prochains jours ; « de la semaine prochaine » -> lundi prochain + 7 jours ; « du mois
+    prochain » -> le 1er du mois prochain (pour montrer l'agenda)."""
+    t = " ".join(reste.split())
+    for debut in ("de prevu ", "comme rendez vous ", "de rendez vous ", "au programme ", "pour ",
+                  "de ", "du ", "d ", "ce ", "cette ", "prevus ", "prevu "):
+        if t.startswith(debut):
+            t = t[len(debut):]
+    t = t.removesuffix(" de prevu").removesuffix(" au programme")
+    auj = date.today()
+    if t in ("", "aujourd hui", "ajourd hui", "jour", "aujourd hui de prevu"):
+        return auj, 1, "aujourd'hui"
+    if "semaine" in t:
+        if "prochaine" in t:
+            lundi = auj + timedelta(days=7 - auj.weekday())
+            return lundi, 7, "la semaine prochaine"
+        return auj, 7, "les 7 prochains jours"
+    if "mois" in t and "prochain" in t:
+        premier = (auj.replace(day=1) + timedelta(days=32)).replace(day=1)
+        return premier, 1, "le mois prochain"
+    if t in ("mois", "la mois", "le mois"):
+        return auj, 1, "ce mois"
+    if t in ("week end", "le week end", "weekend"):
+        samedi = auj + timedelta(days=(5 - auj.weekday()) % 7)
+        return samedi, 2, "ce week-end"
+    quand = dates.comprendre(t)
+    if quand is None:
+        return None, 1, ""
+    return quand.date(), 1, _jour_dit(quand.date())

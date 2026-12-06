@@ -11,6 +11,7 @@ from . import __version__, config
 from .historique import Historique
 from .maison import Maison
 from .notes import Carnet
+from .agenda import Agenda
 from .google_taches import Google
 from .rappels import Rappels
 from .reglages import Reglages
@@ -49,12 +50,17 @@ def main(argv=None) -> int:
     except OSError:
         log.exception("Dossier des notes inaccessible : notes désactivées")
         carnet = None
-    google = Google(carnet) if carnet is not None else None
+    try:
+        agenda = Agenda()            # Documents\Nestor\Agenda
+    except OSError:
+        log.exception("Dossier de l'agenda inaccessible : agenda désactivé")
+        agenda = None
+    google = Google(carnet, agenda=agenda) if carnet is not None else None
     historique = Historique(config.RACINE / "donnees" / "historique.sqlite3")
     maison = Maison(cfg, historique=historique)
     try:
         serveur = creer_serveur(maison, port, reglages=Reglages(maison, config.FICHIER),
-                                carnet=carnet, google=google)
+                                carnet=carnet, google=google, agenda=agenda)
     except OSError:
         # Port déjà pris : Nestor tourne sans doute déjà (une seule instance).
         log.warning("Le port %s est déjà utilisé : Nestor tourne sans doute déjà.", port)
@@ -63,7 +69,7 @@ def main(argv=None) -> int:
     log.info("Nestor %s démarre sur http://127.0.0.1:%s (%d appareils, %d imprimantes)",
              __version__, port, len(maison.appareils), len(maison.imprimantes))
     maison.demarrer_releves()
-    rappels = Rappels(carnet, port) if carnet is not None else None
+    rappels = Rappels(carnet, port, agenda=agenda) if carnet is not None else None
     if rappels:
         rappels.demarrer()          # notifications Windows à l'heure des tâches
     if google:

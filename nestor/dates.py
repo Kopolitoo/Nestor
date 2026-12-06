@@ -85,21 +85,26 @@ def _heure(t: str) -> tuple[time | None, str]:
 
 def comprendre(texte: str, maintenant: datetime | None = None) -> datetime | None:
     """La date et l'heure dites, ou None si la phrase n'est pas comprise en entier."""
+    return analyser(texte, maintenant)[0]
+
+
+def analyser(texte: str, maintenant: datetime | None = None) -> tuple[datetime | None, bool]:
+    """Comme comprendre, et dit si une heure a été dite (« mardi » : non, « mardi soir » : oui)."""
     maintenant = (maintenant or datetime.now()).replace(second=0, microsecond=0)
     t = _preparer(texte)
     if not t:
-        return None
+        return None, False
 
     # « dans 2 heures », « dans 20 minutes », « dans 3 jours », « dans 1 semaine »
     m = re.fullmatch(r"dans (\d+) (minutes?|min|heures?|h|jours?|semaines?)", t)
     if m:
-        return maintenant + timedelta(minutes=int(m.group(1)) * _UNITES[m.group(2)])
+        return maintenant + timedelta(minutes=int(m.group(1)) * _UNITES[m.group(2)]),             _UNITES[m.group(2)] < 1440
     m = re.fullmatch(r"dans (\d+) (heures?|h) (?:et )?(\d+)(?: minutes?)?", t)
     if m:
-        return maintenant + timedelta(hours=int(m.group(1)), minutes=int(m.group(3)))
+        return maintenant + timedelta(hours=int(m.group(1)), minutes=int(m.group(3))), True
     m = re.fullmatch(r"dans (\d+) (?:heures?|h) et demie?", t)
     if m:
-        return maintenant + timedelta(hours=int(m.group(1)), minutes=30)
+        return maintenant + timedelta(hours=int(m.group(1)), minutes=30), True
 
     heure, reste = _heure(t)
     reste = re.sub(r"^(?:le|ce|cette|cet)\s+", "", reste).strip()
@@ -133,42 +138,49 @@ def comprendre(texte: str, maintenant: datetime | None = None) -> datetime | Non
             m = re.fullmatch(rf"(?:(?:{'|'.join(JOURS)}) )?(\d{{1,2}})(?: ({'|'.join(MOIS)}))?(?: (\d{{4}}))?",
                              reste)
             if not m:
-                return None
+                return None, False
             j = int(m.group(1))
             mois = MOIS.index(m.group(2)) + 1 if m.group(2) else maintenant.month
             annee = int(m.group(3)) if m.group(3) else maintenant.year
             try:
                 jour = date(annee, mois, j)
             except ValueError:
-                return None
+                return None, False
             if not m.group(3) and jour < maintenant.date():
                 # « le 3 » quand on est le 20 : le mois prochain ; « le 3 janvier » : l'an prochain
                 try:
                     jour = (date(annee + 1, mois, j) if m.group(2)
                             else date(annee + (mois == 12), mois % 12 + 1, j))
                 except ValueError:
-                    return None
+                    return None, False
 
     quand = heure or moment
     if quand is None:
         if jour == maintenant.date() and not reste:
-            return None                 # rien de dit : pas une date
+            return None, False          # rien de dit : pas une date
         quand = HEURE_PAR_DEFAUT
     resultat = datetime.combine(jour, quand)
     if resultat < maintenant and jour == maintenant.date() and heure is not None and not reste:
         resultat += timedelta(days=1)   # « à 8 heures » dit à 10 h : demain matin
-    return resultat
+    return resultat, (heure or moment) is not None
 
 
 def extraire(texte: str, maintenant: datetime | None = None) -> tuple[str, datetime | None]:
     """« appeler le déménageur demain à 10 heures » -> (« appeler le déménageur », date) :
     la plus longue fin de phrase qui est une date."""
+    return extraire_detail(texte, maintenant)[:2]
+
+
+def extraire_detail(texte: str, maintenant: datetime | None = None,
+                    debut: int = 1) -> tuple[str, datetime | None, bool]:
+    """Comme extraire, et dit si une heure a été dite. `debut` = 0 : la phrase entière peut
+    être une date (le nom est alors vide)."""
     mots = str(texte or "").split()
-    for i in range(1, len(mots)):
-        quand = comprendre(" ".join(mots[i:]), maintenant)
+    for i in range(debut, len(mots)):
+        quand, heure_dite = analyser(" ".join(mots[i:]), maintenant)
         if quand is not None:
-            return " ".join(mots[:i]).strip(" ,;:.!?…"), quand
-    return str(texte or "").strip(), None
+            return " ".join(mots[:i]).strip(" ,;:.!?…"), quand, heure_dite
+    return str(texte or "").strip(" ,;:.!?…"), None, False
 
 
 _JOURS_AFFICHES = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
