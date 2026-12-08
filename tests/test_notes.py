@@ -260,3 +260,45 @@ def test_deplacer(tmp_path):
     with pytest.raises(RefusNote):
         c.deplacer("Courses", 2, "du pain", "Inconnue")
     assert [x["texte"] for x in c.lire("Courses")["elements"]] == ["du pain"]
+
+
+# ---------------------------------------------------------------- réordonner
+def test_placer(tmp_path):
+    from nestor.notes import Carnet
+    c = Carnet(tmp_path / "Notes")
+    for t in ("A", "B\nsuite de B", "C", "D"):
+        c.ajouter("Courses", t)
+    textes = lambda: [e["texte"] for e in c.lire("Courses")["elements"]]
+    e = c.lire("Courses")["elements"][0]
+    r = c.placer("Courses", e["ligne"], e["texte"], 2)            # A descend en 3e place
+    assert textes() == ["B\nsuite de B", "C", "A", "D"] and r["index"] == 2
+    assert c.lire("Courses")["elements"][2]["ligne"] == r["ligne"]
+    e = c.lire("Courses")["elements"][0]
+    c.placer("Courses", e["ligne"], e["texte"], 99)                # B (2 lignes) tout en bas
+    assert textes() == ["C", "A", "D", "B\nsuite de B"]
+    e = c.lire("Courses")["elements"][3]
+    c.placer("Courses", e["ligne"], e["texte"], 0)
+    assert textes() == ["B\nsuite de B", "C", "A", "D"]
+
+
+def test_ordre_des_listes_et_groupes(tmp_path):
+    from nestor.notes import Carnet
+    c = Carnet(tmp_path / "Notes")
+    chemins = lambda: [x["chemin"] for x in c.listes()]
+    assert chemins()[:3] == ["3D", "Courses", "Déménagement"]      # alphabétique par défaut
+    c.ordonner_listes("", ["Courses", "Perso"])                      # les autres suivent
+    assert chemins()[:4] == ["Courses", "Perso", "3D", "Déménagement"]
+    c.ordonner_listes("Projets", ["Projets/Vocea", "Projets/Nestor", "Projets/Prunel"])
+    c.creer_liste("Cartons", "Déménagement")
+    c.ordonner_groupes(["Projets", "Déménagement"])
+    assert chemins()[-4:] == ["Projets/Vocea", "Projets/Nestor", "Projets/Prunel",
+                              "Déménagement/Cartons"]
+    # un renommage garde la place
+    c.renommer_liste("Projets/Nestor", "Assistant", "Projets")
+    assert chemins()[-4:-1] == ["Projets/Vocea", "Projets/Assistant", "Projets/Prunel"]
+    c.renommer_groupe("Projets", "Logiciels")
+    assert chemins()[-4] == "Logiciels/Vocea"
+    with pytest.raises(RefusNote):
+        c.ordonner_listes("", ["Inconnue"])
+    with pytest.raises(RefusNote):
+        c.ordonner_groupes(["Inconnu"])

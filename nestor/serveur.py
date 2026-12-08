@@ -37,7 +37,8 @@ Adresses (réponses en JSON) :
        10 h » ; avec_date : une date en fin de texte devient le rappel), /notes/cocher {chemin, ligne, texte, fait},
        /notes/supprimer {chemin, ligne, texte},
        /notes/modifier {chemin, ligne, texte, nouveau, rappel?} (rappel : date dite, « » = retiré),
-       /notes/deplacer {chemin, ligne, texte, vers}, /notes/vider {chemin} (retire les cochés),
+       /notes/deplacer {chemin, ligne, texte, vers}, /notes/placer {chemin, ligne, texte, index},
+       /notes/ordre-listes {groupe, chemins}, /notes/ordre-groupes {groupes}, /notes/vider {chemin} (retire les cochés),
        /notes/creer {nom, groupe}, /notes/trier {chemin, ordre: "faits_en_bas"},
        /notes/renommer {chemin, nom, groupe} (renommer et/ou changer de groupe),
        /notes/renommer-groupe {groupe, nom}
@@ -266,6 +267,22 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                     r = carnet.deplacer(chemin, int(corps.get("ligne")), corps.get("texte"),
                                         str(corps.get("vers") or ""))
                     return self._json(200, {"ok": True, "reponse": f"Déplacé vers {r['nom']}.", **r})
+                if p == ["notes", "placer"]:
+                    r = carnet.placer(chemin, int(corps.get("ligne")), corps.get("texte"),
+                                      int(corps.get("index")))
+                    return self._json(200, {"ok": True, **r})
+                if p == ["notes", "ordre-listes"]:
+                    chemins = corps.get("chemins")
+                    if not isinstance(chemins, list):
+                        raise ValueError("chemins")
+                    carnet.ordonner_listes(str(corps.get("groupe") or ""), [str(c) for c in chemins])
+                    return self._json(200, {"ok": True})
+                if p == ["notes", "ordre-groupes"]:
+                    groupes = corps.get("groupes")
+                    if not isinstance(groupes, list):
+                        raise ValueError("groupes")
+                    carnet.ordonner_groupes([str(g) for g in groupes])
+                    return self._json(200, {"ok": True})
                 if p == ["notes", "supprimer"]:
                     r = carnet.supprimer(chemin, int(corps.get("ligne")), corps.get("texte"))
                     return self._json(200, {"ok": True, "reponse": "Supprimé.", **r})

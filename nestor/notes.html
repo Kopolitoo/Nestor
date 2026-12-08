@@ -54,15 +54,23 @@
   .titre-groupe h2 { margin-right: auto; }
   .titre-groupe button { min-height: 1.9rem; padding: 0 .5rem; font-size: .85rem; }
   .listes { display: flex; flex-direction: column; gap: .3rem; }
+  .rangee-liste { display: flex; gap: .3rem; }
+  .rangee-liste > button:first-child { flex: 1; min-width: 0; }
+  .rangee-liste .fleche, .titre-groupe .fleche { flex: none; width: 2.4rem; min-height: 2.3rem; padding: 0; }
+  .titre-groupe .fleche { min-height: 1.9rem; }
+  #barre-colonne { display: flex; justify-content: flex-end; margin-bottom: -.4rem; }
+  #barre-colonne button { min-height: 1.9rem; padding: 0 .6rem; font-size: .85rem; }
+  .cible { outline: 3px dashed var(--accent); outline-offset: 1px; }
+  .place { color: var(--text-secondary); align-self: center; }
   .listes button { justify-content: space-between; width: 100%; min-height: 2.3rem; }
   .listes .compte { font-size: .85rem; color: var(--text-secondary); }
   .barre { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .2rem 0 .5rem; }
   #nom-liste { margin: 0 auto 0 0; font-size: 1.4rem; color: var(--text-primary); }
   /* Deux colonnes, lues comme un journal : la première de haut en bas, puis la seconde. */
-  #elements { display: grid; grid-template-columns: 1fr 1fr; grid-auto-flow: column;
-              gap: .3rem .8rem; align-content: start; align-items: start;
+  #elements { display: flex; gap: .8rem; align-items: flex-start;
               overflow-y: auto; padding-right: .3rem; }
-  #elements.une-colonne { grid-template-columns: 1fr; grid-auto-flow: row; }
+  /* Deux colonnes indépendantes : chaque élément garde sa propre hauteur. */
+  #elements .colonne-el { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .3rem; }
   #elements button { justify-content: flex-start; align-items: flex-start; text-align: left;
                      width: 100%; min-height: 2.3rem; padding: .35rem .7rem; flex: none; }
   #elements .rangee-el { display: flex; gap: .3rem; align-items: stretch; flex: none; }
@@ -102,7 +110,7 @@
   .partage button { min-height: 3.5rem; min-width: 10rem; font-size: 1.15rem; }
   .groupes { display: flex; flex-wrap: wrap; gap: .5rem; }
   @media (max-width: 900px) { #vue-notes { grid-template-columns: 1fr; }
-                              #elements { grid-template-columns: 1fr; grid-auto-flow: row; } }
+                              #elements { flex-direction: column; align-items: stretch; } }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -120,7 +128,11 @@
   <div class="message" id="message" role="status" aria-live="polite"></div>
 
   <section id="vue-notes">
-    <div id="colonne-listes"></div>
+    <div>
+      <div id="barre-colonne"><button id="bouton-ranger" aria-pressed="false"
+        title="Changer l'ordre des listes et des groupes">⇅ Ranger</button></div>
+      <div id="colonne-listes"></div>
+    </div>
     <div id="colonne-liste">
       <div class="barre">
         <h2 id="nom-liste"></h2>
@@ -183,6 +195,11 @@
       <button id="el-deplacer">↪ Déplacer vers…</button>
       <button id="el-supprimer">🗑 Supprimer</button>
       <button id="el-annuler">✖ Annuler</button>
+    </div>
+    <div class="barre actions-el">
+      <button id="el-monter">▲ Monter</button>
+      <button id="el-descendre">▼ Descendre</button>
+      <span class="place" id="el-place"></span>
     </div>
     <div id="zone-destinations" hidden>
       <h2>Déplacer vers quelle liste ?</h2>
@@ -325,6 +342,12 @@ function dessinerListes() {
         b.setAttribute("aria-label", "Renommer le groupe " + g);
         b.addEventListener("click", () => formulaire("groupe", g));
         titre.append(b);
+        if (etat.ranger) titre.append(fleche("▲", "Monter le groupe " + g, () => bougerGroupe(g, -1)),
+                                      fleche("▼", "Descendre le groupe " + g, () => bougerGroupe(g, 1)));
+        // Glisser-déposer (souris) : un groupe se pose à la place d'un autre.
+        titre.draggable = true;
+        titre.addEventListener("dragstart", (ev) => glisser(ev, { type: "groupe", groupe: g }));
+        cibler(titre, (x) => x.type === "groupe" && x.groupe !== g, (x) => poserGroupe(x.groupe, g));
       }
       zone = el("div", "listes");
       col.append(titre, zone);
@@ -334,8 +357,94 @@ function dessinerListes() {
     b.append(el("span", "nom", x.nom),
              el("span", "compte", x.total ? x.a_faire + (faits ? ` · ${faits} ✓` : "") : "vide"));
     b.addEventListener("click", () => ouvrir(x.chemin));
-    zone.append(b);
+    b.draggable = true;
+    b.addEventListener("dragstart", (ev) => glisser(ev, { type: "liste", liste: x }));
+    const rangee = el("div", "rangee-liste");
+    rangee.append(b);
+    if (etat.ranger) rangee.append(fleche("▲", "Monter " + x.nom, () => bougerListe(x, -1)),
+                                   fleche("▼", "Descendre " + x.nom, () => bougerListe(x, 1)));
+    cibler(rangee, (g) => g.type === "liste" && g.liste.groupe === x.groupe && g.liste.chemin !== x.chemin,
+           (g) => poserListe(g.liste, x));
+    zone.append(rangee);
   }
+}
+
+// ------------------------------------------------------------------ ranger (▲ ▼ et glisser-déposer)
+function fleche(texte, etiquette, clic) {
+  const b = el("button", "fleche", texte);
+  b.title = etiquette;
+  b.setAttribute("aria-label", etiquette);
+  b.addEventListener("click", clic);
+  return b;
+}
+
+function glisser(ev, quoi) {
+  etat.glisse = quoi;
+  ev.dataTransfer.effectAllowed = "move";
+  ev.dataTransfer.setData("text/plain", "");
+}
+
+function cibler(zone, accepte, poser) {
+  zone.addEventListener("dragover", (ev) => {
+    if (etat.glisse && accepte(etat.glisse)) { ev.preventDefault(); zone.classList.add("cible"); }
+  });
+  zone.addEventListener("dragleave", () => zone.classList.remove("cible"));
+  zone.addEventListener("drop", (ev) => {
+    zone.classList.remove("cible");
+    const g = etat.glisse;
+    etat.glisse = null;
+    if (g && accepte(g)) { ev.preventDefault(); poser(g); }
+  });
+}
+document.addEventListener("dragend", () => {
+  etat.glisse = null;
+  for (const z of document.querySelectorAll(".cible")) z.classList.remove("cible");
+});
+
+const ordreGroupe = (groupe) => etat.listes.filter((x) => x.groupe === groupe).map((x) => x.chemin);
+const ordreGroupes = () => [...new Set(etat.listes.map((x) => x.groupe).filter(Boolean))];
+
+async function envoyerOrdreListes(groupe, ordre) {
+  await action("/notes/ordre-listes", { groupe, chemins: ordre });
+  etat.signature = ""; relever();
+}
+async function envoyerOrdreGroupes(ordre) {
+  await action("/notes/ordre-groupes", { groupes: ordre });
+  etat.signature = ""; relever();
+}
+function echanger(ordre, i, j) {
+  if (j < 0 || j >= ordre.length) return false;
+  [ordre[i], ordre[j]] = [ordre[j], ordre[i]];
+  return true;
+}
+function bougerListe(x, sens) {
+  const o = ordreGroupe(x.groupe);
+  const i = o.indexOf(x.chemin);
+  if (echanger(o, i, i + sens)) envoyerOrdreListes(x.groupe, o);
+}
+function bougerGroupe(g, sens) {
+  const o = ordreGroupes();
+  const i = o.indexOf(g);
+  if (echanger(o, i, i + sens)) envoyerOrdreGroupes(o);
+}
+// Posé sur une autre liste : il prend sa place (les autres se décalent).
+function poserListe(x, cible) {
+  const o = ordreGroupe(x.groupe).filter((c) => c !== x.chemin);
+  const i = ordreGroupe(x.groupe).indexOf(cible.chemin);
+  o.splice(i, 0, x.chemin);
+  envoyerOrdreListes(x.groupe, o);
+}
+function poserGroupe(g, cible) {
+  const o = ordreGroupes().filter((c) => c !== g);
+  o.splice(ordreGroupes().indexOf(cible), 0, g);
+  envoyerOrdreGroupes(o);
+}
+function basculerRanger() {
+  etat.ranger = !etat.ranger;
+  $("bouton-ranger").setAttribute("aria-pressed", etat.ranger ? "true" : "false");
+  $("bouton-ranger").textContent = etat.ranger ? "✔ Fini" : "⇅ Ranger";
+  $("bouton-ranger").classList.toggle("choisi", etat.ranger);
+  etat.signature = ""; dessiner();
 }
 
 function dessinerListe() {
@@ -354,10 +463,11 @@ function dessinerListe() {
   if (!l.elements.length) {
     zone.append(el("div", "vide", "Liste vide. Écrivez ou dictez une note ci-dessous."));
   }
-  // Moitié des éléments dans chaque colonne (une seule colonne pour 0 ou 1 élément).
-  zone.classList.toggle("une-colonne", l.elements.length < 2);
-  zone.style.gridTemplateRows = l.elements.length < 2 ? ""
-    : `repeat(${Math.ceil(l.elements.length / 2)}, auto)`;
+  // La première moitié à gauche, la suite à droite (lues comme un journal).
+  const moitie = Math.ceil(l.elements.length / 2);
+  const colonnes = l.elements.length > 1 ? [el("div", "colonne-el"), el("div", "colonne-el")]
+                                         : [el("div", "colonne-el")];
+  zone.append(...colonnes);
   for (const e of l.elements) {
     const classes = [e.fait ? "fait" : "", e.texte.includes("\n") ? "" : "simple"].join(" ").trim();
     const b = el("button", classes || null);
@@ -371,7 +481,12 @@ function dessinerListe() {
     plus.addEventListener("click", () => ouvrirElement(e));
     const rangee = el("div", "rangee-el");
     rangee.append(b, plus);
-    zone.append(rangee);
+    const index = l.elements.indexOf(e);
+    b.draggable = true;
+    b.addEventListener("dragstart", (ev) => glisser(ev, { type: "element", element: e }));
+    cibler(rangee, (g) => g.type === "element" && g.element !== e,
+           (g) => placer(g.element, index));
+    colonnes[colonnes.length > 1 && index >= moitie ? 1 : 0].append(rangee);
   }
 }
 
@@ -505,9 +620,35 @@ function demanderVider() {
 }
 
 // ------------------------------------------------------------------ un élément (⋯)
+async function placer(e, index) {
+  const r = await action("/notes/placer", { chemin: etat.liste.chemin, ligne: e.ligne, texte: e.texte, index });
+  if (r.ok) { etat.signature = ""; relever(); }
+  return r;
+}
+
+function majPlace() {
+  const x = etat.element;
+  $("el-place").textContent = `Place ${x.index + 1} sur ${x.total}`;
+  $("el-monter").disabled = x.index <= 0;
+  $("el-descendre").disabled = x.index >= x.total - 1;
+}
+
+async function bougerElement(sens) {
+  const x = etat.element;
+  const r = await action("/notes/placer", { chemin: x.chemin, ligne: x.ligne, texte: x.texte,
+                                            index: x.index + sens });
+  if (r.ok) {
+    x.ligne = r.ligne; x.index = r.index; x.total = r.total;
+    majPlace();
+    message(r.index === 0 ? "Tout en haut." : r.index === r.total - 1 ? "Tout en bas." : "", true);
+  }
+}
+
 function ouvrirElement(e) {
   message("");
-  etat.element = { chemin: etat.liste.chemin, ligne: e.ligne, texte: e.texte };
+  etat.element = { chemin: etat.liste.chemin, ligne: e.ligne, texte: e.texte,
+                   index: etat.liste.elements.indexOf(e), total: etat.liste.elements.length };
+  majPlace();
   $("titre").textContent = etat.liste.nom;
   $("el-texte").value = e.texte;
   etat.rappelDit = e.rappel ? rappelLisible(e.rappel) : "";
@@ -694,6 +835,9 @@ $("el-enregistrer").addEventListener("click", enregistrerElement);
 $("el-deplacer").addEventListener("click", choisirDestination);
 $("el-supprimer").addEventListener("click", demanderSuppression);
 $("el-annuler").addEventListener("click", () => { message(""); montrer("notes"); });
+$("el-monter").addEventListener("click", () => bougerElement(-1));
+$("el-descendre").addEventListener("click", () => bougerElement(1));
+$("bouton-ranger").addEventListener("click", basculerRanger);
 $("non").addEventListener("click", () => { message("Annulé : rien n'a changé.", true); montrer("notes"); });
 $("valider").addEventListener("click", valider);
 $("annuler").addEventListener("click", () => { message(""); montrer("notes"); });

@@ -189,6 +189,8 @@ Adresses : `GET /notes/listes`, `GET /notes/liste?chemin=Projets/Vocea`,
 `/notes/supprimer {chemin, ligne, texte}`, `/notes/vider {chemin}`, `/notes/creer {nom, groupe}`,
 `/notes/trier {chemin, ordre: "faits_en_bas"}`, `/notes/renommer {chemin, nom, groupe}`,
 `/notes/renommer-groupe {groupe, nom}`, `GET /notes/partage?chemin=…&faits=1` (texte du message),
+`POST /notes/placer {chemin, ligne, texte, index}`, `POST /notes/ordre-listes {groupe,
+chemins}`, `POST /notes/ordre-groupes {groupes}` (ordre gardé dans `Notes\.ordre.json`),
 `POST /notes/modifier {chemin, ligne, texte, nouveau, rappel?}` (rappel : date dite, vide =
 retiré ; absent = gardé), `POST /notes/deplacer {chemin, ligne, texte, vers}`,
 `POST /notes/partager {chemin, canal: "whatsapp"|"email", faits}` (Nestor ouvre le lien
@@ -306,9 +308,10 @@ Fait :
     bouton ⋯ au bout de chaque élément (Enregistrer, Déplacer vers…, Supprimer).~~
 19. ~~**Confirmation qui montre ce qui sera supprimé** (« Effacer les cochés » liste les
     éléments ; suppression d'un élément : son texte).~~
-20. **Réordonner** les éléments d'une liste, et les listes / groupes de la colonne : boutons
-    ▲ ▼ (pour le regard) et glisser-déposer (pour la souris). L'ordre des listes est gardé
-    dans `Documents\Nestor` (l'ordre alphabétique reste par défaut).
+20. ~~**Réordonner** les éléments d'une liste (▲ ▼ dans l'écran ⋯), et les listes / groupes
+    de la colonne (bouton ⇅ Ranger) ; glisser-déposer à la souris. Ordre des listes gardé
+    dans `Notes\.ordre.json` (alphabétique par défaut).~~ Éléments sur deux colonnes
+    indépendantes.
 21. **Importer une liste** reçue par message : coller le texte (WhatsApp, courrier…), une
     ligne = un élément ; puces « • - * ✓ » et format de partage de Nestor reconnus.
 22. **Dictée sans clic** : une note dictée dans le champ est ajoutée seule après un silence

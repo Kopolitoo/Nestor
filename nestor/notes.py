@@ -32,6 +32,7 @@ la page et dans tout lecteur Markdown :
 from __future__ import annotations
 
 import ctypes
+import json
 import logging
 import os
 import re
@@ -46,6 +47,7 @@ from .texte import normaliser
 log = logging.getLogger("nestor.notes")
 
 EXTENSION = ".md"
+FICHIER_ORDRE = ".ordre.json"      # ordre choisi des groupes et des listes (sinon alphabétique)
 LONGUEUR_NOM_MAX = 60
 LONGUEUR_TEXTE_MAX = 4000
 _ELEMENT = re.compile(r"^(\s*)[-*+] \[( |x|X)\] ?(.*)$")
@@ -254,9 +256,77 @@ class Carnet:
             resultat.append({"chemin": chemin, "nom": f.stem, "groupe": groupe,
                              "a_faire": sum(not e.fait for e in elements),
                              "total": len(elements)})
-        resultat.sort(key=lambda x: (x["groupe"] != "", normaliser(x["groupe"]),
-                                     normaliser(x["nom"])))
+        ordre = self._ordre()
+        groupes = {g: i for i, g in enumerate(ordre["groupes"])}
+        rangs = {g: {n: i for i, n in enumerate(noms)} for g, noms in ordre["listes"].items()}
+        inconnu = 10 ** 6
+
+        def cle(x):
+            g = x["groupe"]
+            return (g != "", groupes.get(g, inconnu), normaliser(g),
+                    rangs.get(g, {}).get(x["nom"], inconnu), normaliser(x["nom"]))
+        resultat.sort(key=cle)
         return resultat
+
+    # ------------------------------------------------------------ ordre choisi
+    def _ordre(self) -> dict:
+        try:
+            o = json.loads((self.racine / FICHIER_ORDRE).read_text(encoding="utf-8"))
+            return {"groupes": [str(g) for g in o.get("groupes", [])],
+                    "listes": {str(g): [str(n) for n in noms]
+                               for g, noms in dict(o.get("listes", {})).items()}}
+        except (OSError, ValueError, AttributeError, TypeError):
+            return {"groupes": [], "listes": {}}
+
+    def _enregistrer_ordre(self, ordre: dict) -> None:
+        f = self.racine / FICHIER_ORDRE
+        provisoire = f.with_name(f.name + ".ecriture")
+        provisoire.write_text(json.dumps(ordre, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(provisoire, f)
+
+    def ordonner_listes(self, groupe: str, chemins: list[str]) -> None:
+        """L'ordre des listes d'un groupe (« » = sans groupe), donné par leurs chemins."""
+        groupe = str(groupe or "")
+        with self._verrou:
+            existants = {x["chemin"]: x for x in self.listes() if x["groupe"] == groupe}
+            noms = []
+            for c in chemins:
+                if c not in existants:
+                    raise RefusNote("Les listes ont changé entre-temps : rien n'a été modifié.")
+                noms.append(existants[c]["nom"])
+            o = self._ordre()
+            o["listes"][groupe] = noms
+            self._enregistrer_ordre(o)
+
+    def ordonner_groupes(self, groupes: list[str]) -> None:
+        existants = {x["groupe"] for x in self.listes() if x["groupe"]}
+        if any(g not in existants for g in groupes):
+            raise RefusNote("Les groupes ont changé entre-temps : rien n'a été modifié.")
+        with self._verrou:
+            o = self._ordre()
+            o["groupes"] = [str(g) for g in groupes]
+            self._enregistrer_ordre(o)
+
+    def _renommer_dans_ordre(self, ancien_groupe: str, ancien_nom: str | None,
+                             groupe: str, nom: str | None) -> None:
+        """Après un renommage, la liste (ou le groupe, nom None) garde sa place."""
+        o = self._ordre()
+        if ancien_nom is None:                       # un groupe
+            o["groupes"] = [groupe if g == ancien_groupe else g for g in o["groupes"]]
+            if ancien_groupe in o["listes"]:
+                o["listes"][groupe] = o["listes"].pop(ancien_groupe)
+        else:
+            noms = o["listes"].get(ancien_groupe, [])
+            if ancien_nom in noms:
+                if groupe == ancien_groupe:
+                    noms[noms.index(ancien_nom)] = nom
+                else:
+                    noms.remove(ancien_nom)
+                    o["listes"].setdefault(groupe, []).append(nom)
+        try:
+            self._enregistrer_ordre(o)
+        except OSError:
+            log.exception("Ordre des listes non mis à jour")
 
     def lire(self, chemin: str) -> dict:
         f = self._fichier(chemin)
@@ -500,6 +570,25 @@ class Carnet:
         log.info("Élément déplacé : %s -> %s", self._chemin(f), self._chemin(cible))
         return {"texte": e.texte, "vers": self._chemin(cible), "nom": cible.stem}
 
+    def placer(self, chemin: str, ligne: int, texte: str, index: int) -> dict:
+        """Met un élément à la place `index` (0 = premier) parmi les éléments de la liste."""
+        with self._verrou:
+            f = self._fichier(chemin)
+            lignes, fin = self._lire_lignes(f)
+            e = self._element(lignes, int(ligne), texte)
+            autres = [x for x in self._elements(lignes) if x.ligne != e.ligne]
+            index = max(0, min(len(autres), int(index)))
+            bloc = lignes[e.ligne:e.fin + 1]
+            if not autres:
+                return {"ligne": e.ligne, "index": 0, "total": 1}
+            position = autres[index].ligne if index < len(autres) else autres[-1].fin + 1
+            if position > e.ligne:
+                position -= len(bloc)
+            del lignes[e.ligne:e.fin + 1]
+            lignes[position:position] = bloc
+            self._ecrire_lignes(f, lignes, fin)
+        return {"ligne": position, "index": index, "total": len(autres) + 1}
+
     def supprimer(self, chemin: str, ligne: int, texte: str) -> dict:
         with self._verrou:
             f = self._fichier(chemin)
@@ -574,6 +663,7 @@ class Carnet:
                         self._ecrire_lignes(nouveau, lignes, fin)
                     break
             self._retirer_dossier_vide(ancien.parent)
+            self._renommer_dans_ordre(ancien_chemin.rpartition("/")[0], ancien.stem, groupe, nom)
         log.info("Liste renommée : %s -> %s", ancien_chemin, nouveau_chemin)
         return {"chemin": nouveau_chemin, "nom": nom}
 
@@ -590,6 +680,7 @@ class Carnet:
             if normaliser(nom) != normaliser(ancien.name) and nouveau.exists():
                 raise RefusNote(f"Le groupe « {nom} » existe déjà.")
             os.replace(ancien, nouveau)
+            self._renommer_dans_ordre(ancien.name, None, nom, None)
         log.info("Groupe renommé : %s -> %s", ancien.name, nom)
         return {"groupe": nom}
 
