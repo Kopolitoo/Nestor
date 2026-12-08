@@ -35,7 +35,9 @@ Adresses (réponses en JSON) :
   GET  /notes/liste?chemin=<chemin>   -> une liste et ses éléments {ligne, texte, fait}
   POST /notes/ajouter {chemin, texte, rappel?, avec_date?} (rappel : date dite, « demain à
        10 h » ; avec_date : une date en fin de texte devient le rappel), /notes/cocher {chemin, ligne, texte, fait},
-       /notes/supprimer {chemin, ligne, texte}, /notes/vider {chemin} (retire les cochés),
+       /notes/supprimer {chemin, ligne, texte},
+       /notes/modifier {chemin, ligne, texte, nouveau, rappel?} (rappel : date dite, « » = retiré),
+       /notes/deplacer {chemin, ligne, texte, vers}, /notes/vider {chemin} (retire les cochés),
        /notes/creer {nom, groupe}, /notes/trier {chemin, ordre: "faits_en_bas"},
        /notes/renommer {chemin, nom, groupe} (renommer et/ou changer de groupe),
        /notes/renommer-groupe {groupe, nom}
@@ -250,6 +252,20 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                     r = carnet.cocher(chemin, int(corps.get("ligne")), corps.get("texte"),
                                       corps.get("fait") is True)
                     return self._json(200, {"ok": True, **r})
+                if p == ["notes", "modifier"]:
+                    rappel = Carnet._GARDER
+                    if "rappel" in corps:
+                        dit = str(corps.get("rappel") or "").strip()
+                        rappel = dates.comprendre(dit) if dit else None
+                        if dit and rappel is None:
+                            return self._json(200, {"ok": False, "reponse": "Date du rappel non comprise."})
+                    r = carnet.modifier(chemin, int(corps.get("ligne")), corps.get("texte"),
+                                        corps.get("nouveau"), rappel)
+                    return self._json(200, {"ok": True, "reponse": "Modifié.", **r})
+                if p == ["notes", "deplacer"]:
+                    r = carnet.deplacer(chemin, int(corps.get("ligne")), corps.get("texte"),
+                                        str(corps.get("vers") or ""))
+                    return self._json(200, {"ok": True, "reponse": f"Déplacé vers {r['nom']}.", **r})
                 if p == ["notes", "supprimer"]:
                     r = carnet.supprimer(chemin, int(corps.get("ligne")), corps.get("texte"))
                     return self._json(200, {"ok": True, "reponse": "Supprimé.", **r})

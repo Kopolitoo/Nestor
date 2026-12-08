@@ -217,3 +217,46 @@ def test_serveur_tri_et_noms(serveur):
     assert r["ok"] and r["chemin"] == "Maison/Marché"
     _, r = appel(port, "POST", "/notes/renommer-groupe", {"groupe": "Maison", "nom": "Foyer"})
     assert r["ok"] and carnet.trouver_liste("marché") == "Foyer/Marché"
+
+
+# ---------------------------------------------------------------- modifier / déplacer
+def test_modifier_garde_coche_rappel_et_lien(tmp_path):
+    from datetime import datetime
+    from nestor.notes import Carnet
+    c = Carnet(tmp_path / "Notes")
+    c.creer_liste("Tâches")
+    c.ajouter("Tâches", "Apeler Paul", rappel=datetime(2026, 12, 10, 14, 0))
+    c.appliquer_synchro("Tâches", {}, [], [(2, "Apeler Paul", "g1")])
+    e = c.lire("Tâches")["elements"][0]
+    c.cocher("Tâches", e["ligne"], e["texte"], True)
+    c.modifier("Tâches", e["ligne"], e["texte"], "Appeler Paul\npour le devis")
+    assert (c.racine / "Tâches.md").read_text(encoding="utf-8").endswith(
+        "- [x] Appeler Paul ⏰ 2026-12-10 14:00 <!--gt:g1-->\n  pour le devis\n")
+    e = c.lire("Tâches")["elements"][0]
+    c.modifier("Tâches", e["ligne"], e["texte"], "Appeler Paul", rappel=None)
+    assert c.lire("Tâches")["elements"][0] == {"ligne": 2, "texte": "Appeler Paul", "fait": True}
+    with pytest.raises(RefusNote):
+        c.modifier("Tâches", 2, "texte périmé", "x")
+    with pytest.raises(RefusNote):
+        c.modifier("Tâches", 2, "Appeler Paul", "   ")
+
+
+def test_deplacer(tmp_path):
+    from datetime import datetime
+    from nestor.notes import Carnet
+    c = Carnet(tmp_path / "Notes")
+    c.ajouter("Courses", "du pain")
+    c.ajouter("Courses", "réparer le vélo", rappel=datetime(2026, 12, 12, 9, 0))
+    c.appliquer_synchro("Courses", {}, [], [(3, "réparer le vélo", "g7")])
+    e = c.lire("Courses")["elements"][1]
+    r = c.deplacer("Courses", e["ligne"], e["texte"], "Perso")
+    assert r["vers"] == "Perso"
+    assert [x["texte"] for x in c.lire("Courses")["elements"]] == ["du pain"]
+    assert c.lire("Perso")["elements"][0] == {"ligne": 2, "texte": "réparer le vélo", "fait": False,
+                                               "rappel": "2026-12-12 09:00"}
+    assert "gt:" not in (c.racine / "Perso.md").read_text(encoding="utf-8")   # lien Google retiré
+    with pytest.raises(RefusNote):
+        c.deplacer("Courses", 2, "du pain", "Courses")
+    with pytest.raises(RefusNote):
+        c.deplacer("Courses", 2, "du pain", "Inconnue")
+    assert [x["texte"] for x in c.lire("Courses")["elements"]] == ["du pain"]

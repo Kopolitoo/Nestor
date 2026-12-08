@@ -189,6 +189,8 @@ Adresses : `GET /notes/listes`, `GET /notes/liste?chemin=Projets/Vocea`,
 `/notes/supprimer {chemin, ligne, texte}`, `/notes/vider {chemin}`, `/notes/creer {nom, groupe}`,
 `/notes/trier {chemin, ordre: "faits_en_bas"}`, `/notes/renommer {chemin, nom, groupe}`,
 `/notes/renommer-groupe {groupe, nom}`, `GET /notes/partage?chemin=…&faits=1` (texte du message),
+`POST /notes/modifier {chemin, ligne, texte, nouveau, rappel?}` (rappel : date dite, vide =
+retiré ; absent = gardé), `POST /notes/deplacer {chemin, ligne, texte, vers}`,
 `POST /notes/partager {chemin, canal: "whatsapp"|"email", faits}` (Nestor ouvre le lien
 `whatsapp://send?text=…` ou `mailto:` lui-même : pas de question « Ouvrir l'application ? »
 du navigateur).
@@ -300,10 +302,10 @@ Fait :
     rendez-vous à la voix, le modifier sur la page.
 
 À faire (assistant) — d'après les notes de l'utilisateur (`Projets/Nestor`, 06/12/2026) :
-18. **Modifier un élément** (texte, note longue) et le **déplacer vers une autre liste** :
-    bouton ⋯ au bout de chaque élément (✎ Modifier, ↪ Déplacer vers…, 🗑 Supprimer).
-19. **Confirmation qui montre ce qui sera supprimé** (« Effacer les cochés » liste les
-    éléments ; suppression d'un élément : son texte).
+18. ~~**Modifier un élément** (texte, rappel) et le **déplacer vers une autre liste** :
+    bouton ⋯ au bout de chaque élément (Enregistrer, Déplacer vers…, Supprimer).~~
+19. ~~**Confirmation qui montre ce qui sera supprimé** (« Effacer les cochés » liste les
+    éléments ; suppression d'un élément : son texte).~~
 20. **Réordonner** les éléments d'une liste, et les listes / groupes de la colonne : boutons
     ▲ ▼ (pour le regard) et glisser-déposer (pour la souris). L'ordre des listes est gardé
     dans `Documents\Nestor` (l'ordre alphabétique reste par défaut).

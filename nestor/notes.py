@@ -451,6 +451,55 @@ class Carnet:
             self._ecrire_lignes(f, lignes, fin)
         return {"ligne": e.ligne, "texte": e.texte, "fait": bool(fait)}
 
+    _GARDER = object()          # « rappel non précisé » : on garde l'ancien
+
+    def modifier(self, chemin: str, ligne: int, texte: str, nouveau: str,
+                 rappel=_GARDER) -> dict:
+        """Change le texte d'un élément (une ou plusieurs lignes) ; coché, rappel et lien
+        Google sont gardés, sauf `rappel` donné (None = retiré)."""
+        nouveau = _nettoyer_texte(nouveau)
+        with self._verrou:
+            f = self._fichier(chemin)
+            lignes, fin = self._lire_lignes(f)
+            e = self._element(lignes, int(ligne), texte)
+            retrait = _ELEMENT.match(lignes[e.ligne]).group(1)
+            quand = e.rappel if rappel is Carnet._GARDER else rappel
+            lignes[e.ligne:e.fin + 1] = self._bloc(nouveau, e.fait, retrait, quand, e.gid)
+            self._ecrire_lignes(f, lignes, fin)
+        r = {"ligne": e.ligne, "texte": nouveau}
+        if quand is not None:
+            r["rappel"] = quand.strftime(FORMAT_RAPPEL)
+        return r
+
+    def deplacer(self, chemin: str, ligne: int, texte: str, vers: str) -> dict:
+        """Déplace un élément à la fin d'une autre liste (coché et rappel gardés). Le lien
+        Google est retiré : la synchro le recrée dans la bonne liste Google."""
+        with self._verrou:
+            f = self._fichier(chemin)
+            cible = self._fichier(vers)
+            if cible == f:
+                raise RefusNote("L'élément est déjà dans cette liste.")
+            lignes, fin = self._lire_lignes(f)
+            e = self._element(lignes, int(ligne), texte)
+            # D'abord écrire dans la liste d'arrivée : en cas d'erreur, rien n'est perdu.
+            lignes_c, fin_c = self._lire_lignes(cible)
+            elements_c = self._elements(lignes_c)
+            if elements_c:
+                position = elements_c[-1].fin + 1
+            else:
+                while lignes_c and not lignes_c[-1].strip():
+                    lignes_c.pop()
+                lignes_c.append("")
+                position = len(lignes_c)
+            lignes_c[position:position] = self._bloc(e.texte, e.fait, "", e.rappel)
+            if lignes_c[-1] != "":
+                lignes_c.append("")
+            self._ecrire_lignes(cible, lignes_c, fin_c)
+            del lignes[e.ligne:e.fin + 1]
+            self._ecrire_lignes(f, lignes, fin)
+        log.info("Élément déplacé : %s -> %s", self._chemin(f), self._chemin(cible))
+        return {"texte": e.texte, "vers": self._chemin(cible), "nom": cible.stem}
+
     def supprimer(self, chemin: str, ligne: int, texte: str) -> dict:
         with self._verrou:
             f = self._fichier(chemin)
