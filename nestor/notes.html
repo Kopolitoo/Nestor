@@ -58,7 +58,11 @@
   .listes .compte { font-size: .85rem; color: var(--text-secondary); }
   .barre { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .2rem 0 .5rem; }
   #nom-liste { margin: 0 auto 0 0; font-size: 1.4rem; color: var(--text-primary); }
-  #elements { display: flex; flex-direction: column; gap: .3rem; overflow-y: auto; padding-right: .3rem; }
+  /* Deux colonnes, lues comme un journal : la première de haut en bas, puis la seconde. */
+  #elements { display: grid; grid-template-columns: 1fr 1fr; grid-auto-flow: column;
+              gap: .3rem .8rem; align-content: start; align-items: start;
+              overflow-y: auto; padding-right: .3rem; }
+  #elements.une-colonne { grid-template-columns: 1fr; grid-auto-flow: row; }
   #elements button { justify-content: flex-start; align-items: flex-start; text-align: left;
                      width: 100%; min-height: 2.3rem; padding: .35rem .7rem; flex: none; }
   #elements .rangee-el { display: flex; gap: .3rem; align-items: stretch; flex: none; }
@@ -97,7 +101,8 @@
             border-radius: .5rem; padding: .7rem 1rem; max-height: 55vh; overflow-y: auto; margin: .3rem 0 .6rem; }
   .partage button { min-height: 3.5rem; min-width: 10rem; font-size: 1.15rem; }
   .groupes { display: flex; flex-wrap: wrap; gap: .5rem; }
-  @media (max-width: 900px) { #vue-notes { grid-template-columns: 1fr; } }
+  @media (max-width: 900px) { #vue-notes { grid-template-columns: 1fr; }
+                              #elements { grid-template-columns: 1fr; grid-auto-flow: row; } }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -349,6 +354,10 @@ function dessinerListe() {
   if (!l.elements.length) {
     zone.append(el("div", "vide", "Liste vide. Écrivez ou dictez une note ci-dessous."));
   }
+  // Moitié des éléments dans chaque colonne (une seule colonne pour 0 ou 1 élément).
+  zone.classList.toggle("une-colonne", l.elements.length < 2);
+  zone.style.gridTemplateRows = l.elements.length < 2 ? ""
+    : `repeat(${Math.ceil(l.elements.length / 2)}, auto)`;
   for (const e of l.elements) {
     const classes = [e.fait ? "fait" : "", e.texte.includes("\n") ? "" : "simple"].join(" ").trim();
     const b = el("button", classes || null);
