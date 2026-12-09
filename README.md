@@ -189,6 +189,7 @@ Adresses : `GET /notes/listes`, `GET /notes/liste?chemin=Projets/Vocea`,
 `/notes/supprimer {chemin, ligne, texte}`, `/notes/vider {chemin}`, `/notes/creer {nom, groupe}`,
 `/notes/trier {chemin, ordre: "faits_en_bas"}`, `/notes/renommer {chemin, nom, groupe}`,
 `/notes/renommer-groupe {groupe, nom}`, `GET /notes/partage?chemin=…&faits=1` (texte du message),
+`POST /notes/importer {texte, chemin | nouvelle: {nom, groupe}, apercu, sans_doublons}`,
 `POST /notes/placer {chemin, ligne, texte, index}`, `POST /notes/ordre-listes {groupe,
 chemins}`, `POST /notes/ordre-groupes {groupes}` (ordre gardé dans `Notes\.ordre.json`),
 `POST /notes/modifier {chemin, ligne, texte, nouveau, rappel?}` (rappel : date dite, vide =
@@ -312,8 +313,10 @@ Fait :
     de la colonne (bouton ⇅ Ranger) ; glisser-déposer à la souris. Ordre des listes gardé
     dans `Notes\.ordre.json` (alphabétique par défaut).~~ Éléments sur deux colonnes
     indépendantes.
-21. **Importer une liste** reçue par message : coller le texte (WhatsApp, courrier…), une
-    ligne = un élément ; puces « • - * ✓ » et format de partage de Nestor reconnus.
+21. ~~**Importer une liste** reçue par message (bouton 📥 Importer) : coller le texte, une
+    ligne = un élément ; puces, numéros, cases, « ✓ ~fait~ », préfixes des messages WhatsApp
+    et format de partage de Nestor reconnus ; aperçu, nouvelle liste ou liste ouverte,
+    doublons ignorés.~~
 22. **Dictée sans clic** : une note dictée dans le champ est ajoutée seule après un silence
     (quelques secondes, réglable), avec un décompte visible pour annuler ou continuer.
 23. **Agenda : bandes** pour les rendez-vous « toute la journée » et de plusieurs jours, qui

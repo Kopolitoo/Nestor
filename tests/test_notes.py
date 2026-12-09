@@ -302,3 +302,53 @@ def test_ordre_des_listes_et_groupes(tmp_path):
         c.ordonner_listes("", ["Inconnue"])
     with pytest.raises(RefusNote):
         c.ordonner_groupes(["Inconnu"])
+
+
+# ---------------------------------------------------------------- importer
+def test_lire_import():
+    from nestor.notes import lire_import
+    texte = ("*Courses*\n• du pain\n✓ ~café~\n• Idée pour la fête\n   bougies et ballons\n"
+             "[10:15, 09/12/2026] Marie: - lait\n1. beurre\n2) oeufs\n- [x] confiture\n"
+             "- [ ] miel\n\n   \n")
+    assert lire_import(texte) == ("Courses", [
+        ("du pain", False), ("café", True), ("Idée pour la fête\nbougies et ballons", False),
+        ("lait", False), ("beurre", False), ("oeufs", False), ("confiture", True),
+        ("miel", False)])
+    assert lire_import("tomates\nsalade") == (None, [("tomates", False), ("salade", False)])
+    assert lire_import("") == (None, [])
+
+
+def test_importer_sans_doublons(tmp_path):
+    from nestor.notes import Carnet, lire_import
+    c = Carnet(tmp_path / "Notes")
+    c.ajouter("Courses", "Du pain")
+    r = c.importer("Courses", lire_import("• du pain\n• lait\n✓ ~café~\n• lait")[1])
+    assert r == {"chemin": "Courses", "nom": "Courses", "ajoutes": 2, "ignores": 2}
+    assert [(e["texte"], e["fait"]) for e in c.lire("Courses")["elements"]] == [
+        ("Du pain", False), ("lait", False), ("café", True)]
+
+
+def test_serveur_importer(tmp_path):
+    carnet = Carnet(tmp_path / "Notes")
+    s = creer_serveur(Maison(faux.CONFIG, faux.fabrique_appareil, faux.fabrique_imprimante), 0,
+                      carnet=carnet)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+
+    def poster(corps):
+        c = http.client.HTTPConnection("127.0.0.1", s.server_address[1], timeout=5)
+        c.request("POST", "/notes/importer", body=json.dumps(corps),
+                  headers={"X-Nestor": "1", "Content-Type": "application/json"})
+        return json.loads(c.getresponse().read())
+    try:
+        texte = "*Fête*\n• bougies\n• ballons"
+        r = poster({"texte": texte, "apercu": True})
+        assert r["titre"] == "Fête" and len(r["elements"]) == 2
+        assert carnet.trouver_liste("fête") is None                     # aperçu : rien d'écrit
+        r = poster({"texte": texte, "nouvelle": {"nom": "Fête", "groupe": ""}})
+        assert r["ok"] and r["reponse"] == "2 éléments importés dans Fête."
+        r = poster({"texte": texte, "chemin": "Fête"})
+        assert r["reponse"] == "0 élément importé dans Fête (2 déjà présents)."
+        assert not poster({"texte": "  ", "chemin": "Fête"})["ok"]
+    finally:
+        s.shutdown()
+        s.server_close()

@@ -92,6 +92,50 @@ LISTES_DE_DEPART = ("Courses", "Déménagement", "Perso", "Idées", "3D", "Élec
                     "Projets/Vocea", "Projets/Prunel", "Projets/Nestor")
 
 
+# ---------------------------------------------------------------- import d'une liste collée
+# « [10:15, 09/12/2026] Marie : » (copie de messages WhatsApp)
+_PREFIXE_MESSAGE = re.compile(r"^\[[^\]]{4,40}\]\s*[^:\n]{1,40}:\s*")
+_PUCE = re.compile(r"^(?:[-*+•·▪◦‣–—]|\d{1,3}[.)]|[a-z][.)])\s+", re.IGNORECASE)
+_CASE = re.compile(r"^\[( |x|X)\]\s*")
+_FAIT = re.compile(r"^(?:✓|✔|☑|✅)\s*")
+_TITRE_GRAS = re.compile(r"^\*([^*\n]{1,60})\*$")
+
+
+def lire_import(texte: str) -> tuple[str | None, list[tuple[str, bool]]]:
+    """Texte collé (WhatsApp, courrier, liste partagée par Nestor…) -> (titre éventuel,
+    [(texte, fait)]). Une ligne = un élément ; puces, numéros et cases retirés ; « ✓ ~café~ »
+    = fait ; une ligne décalée de 2 espaces ou plus continue l'élément précédent (notes
+    longues partagées par Nestor). Un premier « *Titre* » donne le nom de la liste."""
+    titre, elements = None, []
+    for brute in str(texte or "").replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        if not brute.strip():
+            continue
+        suite = bool(re.match(r"^(?: {2,}|\t)", brute)) and elements
+        ligne = _PREFIXE_MESSAGE.sub("", brute.strip())
+        if suite:
+            t, f = elements[-1]
+            elements[-1] = (t + "\n" + ligne, f)
+            continue
+        m = _TITRE_GRAS.match(ligne)
+        if m and not elements and titre is None:
+            titre = m.group(1).strip()
+            continue
+        fait = False
+        if _FAIT.match(ligne):
+            fait, ligne = True, _FAIT.sub("", ligne)
+        ligne = _PUCE.sub("", ligne)
+        c = _CASE.match(ligne)
+        if c:
+            fait, ligne = fait or c.group(1) != " ", _CASE.sub("", ligne)
+        ligne = ligne.strip()
+        if len(ligne) > 2 and ligne[0] == ligne[-1] == "~":          # ~barré~ = fait
+            fait, ligne = True, ligne[1:-1].strip()
+        ligne = re.sub(r"[ \t\u00a0]+", " ", ligne).strip()
+        if ligne:
+            elements.append((ligne[:LONGUEUR_TEXTE_MAX], fait))
+    return titre, elements
+
+
 class RefusNote(Exception):
     """Demande impossible : le message est montré tel quel à l'utilisateur."""
 
@@ -569,6 +613,40 @@ class Carnet:
             self._ecrire_lignes(f, lignes, fin)
         log.info("Élément déplacé : %s -> %s", self._chemin(f), self._chemin(cible))
         return {"texte": e.texte, "vers": self._chemin(cible), "nom": cible.stem}
+
+    def importer(self, chemin: str, elements: list[tuple[str, bool]],
+                 sans_doublons: bool = True) -> dict:
+        """Ajoute d'un coup des éléments (lire_import) à la fin d'une liste ; ceux déjà
+        présents (même texte, sans tenir compte des majuscules et accents) sont ignorés."""
+        with self._verrou:
+            f = self._fichier(chemin)
+            lignes, fin = self._lire_lignes(f)
+            existants = self._elements(lignes)
+            vus = {normaliser(e.texte) for e in existants} if sans_doublons else set()
+            ajout, ignores = [], 0
+            for texte, fait in elements:
+                texte = _nettoyer_texte(texte)
+                cle = normaliser(texte)
+                if sans_doublons and cle in vus:
+                    ignores += 1
+                    continue
+                vus.add(cle)
+                ajout += self._bloc(texte, fait)
+            if ajout:
+                if existants:
+                    position = existants[-1].fin + 1
+                else:
+                    while lignes and not lignes[-1].strip():
+                        lignes.pop()
+                    lignes.append("")
+                    position = len(lignes)
+                lignes[position:position] = ajout
+                if lignes[-1] != "":
+                    lignes.append("")
+                self._ecrire_lignes(f, lignes, fin)
+        n = len(elements) - ignores
+        log.info("Import dans %s : %d ajoutés, %d déjà présents", self._chemin(f), n, ignores)
+        return {"chemin": self._chemin(f), "nom": f.stem, "ajoutes": n, "ignores": ignores}
 
     def placer(self, chemin: str, ligne: int, texte: str, index: int) -> dict:
         """Met un élément à la place `index` (0 = premier) parmi les éléments de la liste."""

@@ -38,7 +38,9 @@ Adresses (réponses en JSON) :
        /notes/supprimer {chemin, ligne, texte},
        /notes/modifier {chemin, ligne, texte, nouveau, rappel?} (rappel : date dite, « » = retiré),
        /notes/deplacer {chemin, ligne, texte, vers}, /notes/placer {chemin, ligne, texte, index},
-       /notes/ordre-listes {groupe, chemins}, /notes/ordre-groupes {groupes}, /notes/vider {chemin} (retire les cochés),
+       /notes/ordre-listes {groupe, chemins},
+       /notes/importer {texte, chemin | nouvelle: {nom, groupe}, apercu, sans_doublons},
+       /notes/ordre-groupes {groupes}, /notes/vider {chemin} (retire les cochés),
        /notes/creer {nom, groupe}, /notes/trier {chemin, ordre: "faits_en_bas"},
        /notes/renommer {chemin, nom, groupe} (renommer et/ou changer de groupe),
        /notes/renommer-groupe {groupe, nom}
@@ -77,7 +79,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 from . import __version__, dates
 from .assistant import Assistant
 from .maison import Maison
-from .notes import Carnet, RefusNote
+from .notes import Carnet, RefusNote, lire_import
 from .reglages import RefusReglage, Reglages
 
 log = logging.getLogger("nestor.serveur")
@@ -267,6 +269,22 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                     r = carnet.deplacer(chemin, int(corps.get("ligne")), corps.get("texte"),
                                         str(corps.get("vers") or ""))
                     return self._json(200, {"ok": True, "reponse": f"Déplacé vers {r['nom']}.", **r})
+                if p == ["notes", "importer"]:
+                    titre, elements = lire_import(str(corps.get("texte") or ""))
+                    if corps.get("apercu") is True:
+                        return self._json(200, {"ok": True, "titre": titre, "elements": [
+                            {"texte": t, "fait": f} for t, f in elements]})
+                    if not elements:
+                        return self._json(200, {"ok": False, "reponse": "Rien à importer."})
+                    if isinstance(corps.get("nouvelle"), dict):
+                        n = corps["nouvelle"]
+                        chemin = carnet.creer_liste(n.get("nom"), n.get("groupe") or "")["chemin"]
+                    r = carnet.importer(chemin, elements, corps.get("sans_doublons") is not False)
+                    deja = f" ({r['ignores']} déjà présent{'s' if r['ignores'] > 1 else ''})" \
+                        if r["ignores"] else ""
+                    return self._json(200, {"ok": True, **r, "reponse":
+                                            f"{r['ajoutes']} élément{'s' if r['ajoutes'] > 1 else ''} "
+                                            f"importé{'s' if r['ajoutes'] > 1 else ''} dans {r['nom']}{deja}."})
                 if p == ["notes", "placer"]:
                     r = carnet.placer(chemin, int(corps.get("ligne")), corps.get("texte"),
                                       int(corps.get("index")))
