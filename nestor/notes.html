@@ -87,6 +87,11 @@
   #elements .rappel { flex: none; margin-left: auto; padding-left: 1rem; white-space: nowrap;
                       color: var(--text-secondary); font-size: .9em; }
   #elements .rappel.passe { color: #f0a040; }
+  #elements .prio { flex: none; margin-left: .6rem; }
+  #elements .prio + .rappel { margin-left: .4rem; }
+  #elements .libelle + .rappel, #elements .libelle + .prio { margin-left: auto; }
+  .tri { display: inline-flex; gap: .3rem; align-items: center; }
+  .tri span { color: var(--text-secondary); }
   .vide { color: var(--text-secondary); margin: .8rem 0; }
   #defilement { display: flex; gap: .5rem; justify-content: center; margin-top: .4rem; }
   #defilement button { min-width: 8rem; }
@@ -143,7 +148,11 @@
       <div class="barre">
         <h2 id="nom-liste"></h2>
         <button id="bouton-modifier">✎ Renommer / déplacer</button>
-        <button id="bouton-trier">⇅ Terminés en bas</button>
+        <span class="tri"><span>⇅ Trier :</span>
+          <button id="bouton-trier" title="Les éléments cochés vont en bas">Terminés en bas</button>
+          <button id="trier-date" title="Par rappel, le plus proche d'abord (cochés en bas)">Date</button>
+          <button id="trier-priorite" title="Haute, normale, basse (cochés en bas)">Priorité</button>
+        </span>
         <button id="bouton-partager">↗ Partager</button>
         <button id="bouton-vider">🧹 Effacer les cochés</button>
         <button id="bouton-importer" title="Ajouter une liste reçue par message (copier-coller)">📥 Importer</button>
@@ -215,6 +224,12 @@
   <section id="vue-element" hidden>
     <h2>Texte (la première ligne sert de titre)</h2>
     <textarea id="el-texte" maxlength="4000" aria-label="Texte de l'élément"></textarea>
+    <h2>Priorité</h2>
+    <div class="barre actions-el" id="el-priorites">
+      <button data-priorite="haute">⏫ Haute</button>
+      <button data-priorite="">Normale</button>
+      <button data-priorite="basse">🔽 Basse</button>
+    </div>
     <h2>Rappel</h2>
     <div class="barre">
       <input type="text" id="el-rappel" maxlength="100" autocomplete="off"
@@ -488,6 +503,8 @@ function dessinerListe() {
   // « Terminés en bas » n'a de sens que si une note cochée est au-dessus d'une non cochée.
   const premierNonFait = l.elements.map((e) => e.fait).lastIndexOf(false);
   $("bouton-trier").disabled = !l.elements.slice(0, premierNonFait).some((e) => e.fait);
+  $("trier-date").disabled = l.elements.length < 2;
+  $("trier-priorite").disabled = l.elements.length < 2;
   const zone = $("elements");
   zone.replaceChildren();
   if (!l.elements.length) {
@@ -503,6 +520,11 @@ function dessinerListe() {
     const b = el("button", classes || null);
     b.setAttribute("aria-pressed", e.fait ? "true" : "false");
     b.append(el("span", "case", e.fait ? "☑" : "☐"), el("span", "libelle", e.texte));
+    if (e.priorite) {
+      const pr = el("span", "prio", e.priorite === "haute" ? "⏫" : "🔽");
+      pr.title = e.priorite === "haute" ? "Priorité haute" : "Priorité basse";
+      b.append(pr);
+    }
     if (e.rappel) b.append(etiquetteRappel(e));
     b.addEventListener("click", () => cocher(e));
     const plus = el("button", "plus-el", "⋯");
@@ -629,8 +651,8 @@ async function ajouter(ev) {
   }
 }
 
-async function trier() {
-  await action("/notes/trier", { chemin: etat.liste.chemin, ordre: "faits_en_bas" });
+async function trier(ordre) {
+  await action("/notes/trier", { chemin: etat.liste.chemin, ordre });
   relever();
 }
 
@@ -745,6 +767,8 @@ function ouvrirElement(e) {
   majPlace();
   $("titre").textContent = etat.liste.nom;
   $("el-texte").value = e.texte;
+  etat.element.priorite = e.priorite || "";
+  majPriorite();
   etat.rappelDit = e.rappel ? rappelLisible(e.rappel) : "";
   $("el-rappel").value = etat.rappelDit;
   $("zone-destinations").hidden = true;
@@ -759,6 +783,25 @@ function rappelLisible(r) {
   const [hh, mm] = h.split(":").map(Number);
   const jour = new Date(a, m - 1, d).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
   return `${jour} ${a} à ${hh} h${mm ? " " + String(mm).padStart(2, "0") : ""}`;
+}
+
+function majPriorite() {
+  for (const b of document.querySelectorAll("#el-priorites button")) {
+    const oui = b.dataset.priorite === etat.element.priorite;
+    b.classList.toggle("choisi", oui);
+    b.setAttribute("aria-pressed", oui ? "true" : "false");
+  }
+}
+
+async function changerPriorite(priorite) {
+  const x = etat.element;
+  const r = await action("/notes/priorite", { chemin: x.chemin, ligne: x.ligne, texte: x.texte, priorite });
+  if (r.ok) {
+    x.priorite = priorite;
+    majPriorite();
+    message(priorite === "haute" ? "Priorité haute." : priorite === "basse" ? "Priorité basse."
+            : "Priorité normale.", true);
+  }
 }
 
 async function enregistrerElement() {
@@ -914,7 +957,12 @@ async function valider() {
 // ------------------------------------------------------------------ départ
 $("form-ajout").addEventListener("submit", ajouter);
 $("bouton-type").addEventListener("click", changerType);
-$("bouton-trier").addEventListener("click", trier);
+$("bouton-trier").addEventListener("click", () => trier("faits_en_bas"));
+$("trier-date").addEventListener("click", () => trier("date"));
+$("trier-priorite").addEventListener("click", () => trier("priorite"));
+for (const b of document.querySelectorAll("#el-priorites button")) {
+  b.addEventListener("click", () => changerPriorite(b.dataset.priorite));
+}
 $("bouton-vider").addEventListener("click", demanderVider);
 $("bouton-partager").addEventListener("click", () => ouvrirPartage(false));
 $("avec-faits").addEventListener("click", () => ouvrirPartage(!partage.avecFaits));

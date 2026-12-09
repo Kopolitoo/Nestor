@@ -175,7 +175,7 @@ def test_trier_faits_en_bas(carnet):
                                               "- [x] a\n- [x] c\n\n## Autre\n- [ ] f\n- [x] e\n")
     assert carnet.trier("Courses") == 0
     with pytest.raises(RefusNote):
-        carnet.trier("Courses", "date")
+        carnet.trier("Courses", "alphabet")
 
 
 def test_renommer_et_deplacer_liste(carnet):
@@ -352,3 +352,53 @@ def test_serveur_importer(tmp_path):
     finally:
         s.shutdown()
         s.server_close()
+
+
+# ---------------------------------------------------------------- priorité et tri
+def test_priorite_gardee_partout(tmp_path):
+    from datetime import datetime
+    from nestor.notes import Carnet
+    c = Carnet(tmp_path / "Notes")
+    c.creer_liste("Tâches")
+    c.ajouter("Tâches", "Payer le loyer", rappel=datetime(2026, 12, 5, 9, 0))
+    c.appliquer_synchro("Tâches", {}, [], [(2, "Payer le loyer", "g1")])
+    c.definir_priorite("Tâches", 2, "Payer le loyer", "haute")
+    brut = lambda: (c.racine / "Tâches.md").read_text(encoding="utf-8")
+    assert "- [ ] Payer le loyer ⏫ ⏰ 2026-12-05 09:00 <!--gt:g1-->" in brut()
+    e = c.lire("Tâches")["elements"][0]
+    assert e["texte"] == "Payer le loyer" and e["priorite"] == "haute"
+    c.cocher("Tâches", 2, "Payer le loyer", True)
+    c.modifier("Tâches", 2, "Payer le loyer", "Payer le loyer de décembre", rappel=None)
+    c.appliquer_synchro("Tâches", {"g1": {"texte": "Payer le loyer de décembre", "fait": False,
+                                          "rappel": None}}, [], [])
+    assert "- [ ] Payer le loyer de décembre ⏫ <!--gt:g1-->" in brut()
+    c.deplacer("Tâches", 2, "Payer le loyer de décembre", "Perso")
+    assert c.lire("Perso")["elements"][0]["priorite"] == "haute"
+    c.definir_priorite("Perso", 2, "Payer le loyer de décembre", "")
+    assert "priorite" not in c.lire("Perso")["elements"][0]
+    # notation d'Obsidian lue telle quelle ; un émoji seul reste du texte
+    (c.racine / "Idées.md").write_text("- [ ] A 🔽\n- [ ] B 🔺\n- [ ] ⏫\n", encoding="utf-8")
+    assert [(e["texte"], e.get("priorite")) for e in c.lire("Idées")["elements"]] == [
+        ("A", "basse"), ("B", "haute"), ("⏫", None)]
+    with pytest.raises(RefusNote):
+        c.definir_priorite("Idées", 0, "A", "urgente")
+
+
+def test_trier_par_date_et_priorite(tmp_path):
+    from datetime import datetime
+    from nestor.notes import Carnet
+    c = Carnet(tmp_path / "Notes")
+    c.ajouter("Perso", "sans date")
+    c.ajouter("Perso", "jeudi", rappel=datetime(2026, 12, 10, 9, 0))
+    c.ajouter("Perso", "fait", rappel=datetime(2026, 12, 1, 9, 0))
+    c.ajouter("Perso", "lundi", rappel=datetime(2026, 12, 7, 9, 0))
+    c.ajouter("Perso", "basse")
+    textes = lambda: [e["texte"] for e in c.lire("Perso")["elements"]]
+    c.cocher("Perso", 4, "fait", True)
+    c.definir_priorite("Perso", 6, "basse", "basse")
+    c.definir_priorite("Perso", 3, "jeudi", "haute")
+    assert c.trier("Perso", "date") > 0
+    assert textes() == ["lundi", "jeudi", "sans date", "basse", "fait"]
+    c.trier("Perso", "priorite")
+    assert textes() == ["jeudi", "lundi", "sans date", "basse", "fait"]
+    assert c.trier("Perso", "priorite") == 0

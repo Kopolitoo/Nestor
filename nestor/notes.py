@@ -27,6 +27,11 @@ Une tâche copiée dans Google Tasks garde son identifiant Google en commentaire
 la page et dans tout lecteur Markdown :
 
     - [ ] Appeler le déménageur ⏰ 2026-12-07 10:00 <!--gt:MTIzNDU2-->
+
+Priorité (notation du module Tasks d'Obsidian), avant le rappel : « ⏫ » haute, « 🔽 » basse,
+rien = normale. Elle reste dans Nestor (Google Tasks n'a pas de priorité).
+
+    - [ ] Payer le loyer ⏫ ⏰ 2026-12-05 09:00
 """
 
 from __future__ import annotations
@@ -58,17 +63,30 @@ FORMAT_RAPPEL = "%Y-%m-%d %H:%M"
 _ID_GOOGLE = re.compile(r"\s*<!--gt:([A-Za-z0-9_-]+)-->\s*$")
 
 
-def _separer(premiere: str) -> tuple[str, datetime | None, str | None]:
-    """Première ligne -> (texte, rappel, identifiant Google)."""
+PRIORITES = {"haute": "⏫", "basse": "🔽"}
+_RANG_PRIORITE = {"haute": 0, "": 1, "basse": 2}
+_PRIORITE = re.compile(r"\s*(⏫|🔺|🔼|🔽|⏬)\ufe0f?\s*$")
+_LUES = {"⏫": "haute", "🔺": "haute", "🔼": "haute", "🔽": "basse", "⏬": "basse"}
+
+
+def _separer(premiere: str) -> tuple[str, datetime | None, str | None, str]:
+    """Première ligne -> (texte, rappel, identifiant Google, priorité)."""
     gid = None
     m = _ID_GOOGLE.search(premiere)
     if m:
         gid, premiere = m.group(1), premiere[:m.start()].rstrip()
     texte, rappel = _separer_rappel(premiere)
-    return texte, rappel, gid
+    priorite = ""
+    p = _PRIORITE.search(texte)
+    if p and texte[:p.start()].strip():
+        priorite, texte = _LUES[p.group(1)], texte[:p.start()].rstrip()
+    return texte, rappel, gid, priorite
 
 
-def _premiere_ligne(texte: str, rappel: datetime | None, gid: str | None) -> str:
+def _premiere_ligne(texte: str, rappel: datetime | None, gid: str | None,
+                    priorite: str = "") -> str:
+    if priorite in PRIORITES:
+        texte += f" {PRIORITES[priorite]}"
     if rappel is not None:
         texte += f" ⏰ {rappel.strftime(FORMAT_RAPPEL)}"
     if gid:
@@ -178,9 +196,12 @@ class Element:
     fin: int = -1       # dernière ligne de la note (= ligne pour une note d'une ligne)
     rappel: datetime | None = None
     gid: str | None = None      # identifiant de la tâche Google (synchronisation)
+    priorite: str = ""          # "haute", "basse" ou "" (normale)
 
     def en_dict(self) -> dict:
         d = {"ligne": self.ligne, "texte": self.texte, "fait": self.fait}
+        if self.priorite:
+            d["priorite"] = self.priorite
         if self.rappel is not None:
             d["rappel"] = self.rappel.strftime(FORMAT_RAPPEL)
         return d
@@ -258,7 +279,7 @@ class Carnet:
             if not (m and m.group(3).strip()):
                 i += 1
                 continue
-            premiere, rappel, gid = _separer(m.group(3).strip())
+            premiere, rappel, gid, priorite = _separer(m.group(3).strip())
             morceaux = [premiere]
             j = i + 1
             while j < len(lignes) and not _ELEMENT.match(lignes[j]):
@@ -268,16 +289,17 @@ class Carnet:
                 morceaux.append(suite.group(1).strip())
                 j += 1
             elements.append(Element(i, "\n".join(morceaux), m.group(2) != " ", j - 1, rappel,
-                                    gid))
+                                    gid, priorite))
             i = j
         return elements
 
     @staticmethod
     def _bloc(texte: str, fait: bool, retrait: str = "",
-              rappel: datetime | None = None, gid: str | None = None) -> list[str]:
+              rappel: datetime | None = None, gid: str | None = None,
+              priorite: str = "") -> list[str]:
         """Les lignes du fichier pour une note (la suite décalée de deux espaces)."""
         premiere, *suite = texte.split("\n")
-        premiere = _premiere_ligne(premiere, rappel, gid)
+        premiere = _premiere_ligne(premiere, rappel, gid, priorite)
         return ([f"{retrait}- [{'x' if fait else ' '}] {premiere}"]
                 + [f"{retrait}  {l}" for l in suite])
 
@@ -467,11 +489,27 @@ class Carnet:
             lignes, fin = self._lire_lignes(f)
             e = self._element(lignes, int(ligne), texte)
             m = _ELEMENT.match(lignes[e.ligne])
-            premiere = _premiere_ligne(_separer(m.group(3).strip())[0], rappel, e.gid)
+            premiere = _premiere_ligne(_separer(m.group(3).strip())[0], rappel, e.gid,
+                                       e.priorite)
             lignes[e.ligne] = f"{m.group(1)}- [{m.group(2)}] {premiere}"
             self._ecrire_lignes(f, lignes, fin)
         return {"ligne": e.ligne, "texte": e.texte,
                 "rappel": rappel.strftime(FORMAT_RAPPEL) if rappel else None}
+
+    def definir_priorite(self, chemin: str, ligne: int, texte: str, priorite: str) -> dict:
+        """« haute », « basse » ou « » (normale)."""
+        priorite = str(priorite or "")
+        if priorite not in _RANG_PRIORITE:
+            raise RefusNote("Priorité inconnue.")
+        with self._verrou:
+            f = self._fichier(chemin)
+            lignes, fin = self._lire_lignes(f)
+            e = self._element(lignes, int(ligne), texte)
+            m = _ELEMENT.match(lignes[e.ligne])
+            premiere = _premiere_ligne(_separer(m.group(3).strip())[0], e.rappel, e.gid, priorite)
+            lignes[e.ligne] = f"{m.group(1)}- [{m.group(2)}] {premiere}"
+            self._ecrire_lignes(f, lignes, fin)
+        return {"ligne": e.ligne, "texte": e.texte, "priorite": priorite}
 
     def ajouter(self, chemin: str, texte: str, rappel: datetime | None = None) -> dict:
         texte = _nettoyer_texte(texte)
@@ -527,9 +565,10 @@ class Carnet:
                 if e.gid and e.gid in modifs:
                     m = modifs[e.gid]
                     bloc = [] if m is None else self._bloc(
-                        m["texte"], m["fait"], retrait, m.get("rappel"), e.gid)
+                        m["texte"], m["fait"], retrait, m.get("rappel"), e.gid, e.priorite)
                 elif e.ligne in nouveaux_gid:
-                    bloc = self._bloc(e.texte, e.fait, retrait, e.rappel, nouveaux_gid[e.ligne])
+                    bloc = self._bloc(e.texte, e.fait, retrait, e.rappel, nouveaux_gid[e.ligne],
+                                      e.priorite)
                 else:
                     continue
                 lignes[e.ligne:e.fin + 1] = bloc
@@ -578,7 +617,8 @@ class Carnet:
             e = self._element(lignes, int(ligne), texte)
             retrait = _ELEMENT.match(lignes[e.ligne]).group(1)
             quand = e.rappel if rappel is Carnet._GARDER else rappel
-            lignes[e.ligne:e.fin + 1] = self._bloc(nouveau, e.fait, retrait, quand, e.gid)
+            lignes[e.ligne:e.fin + 1] = self._bloc(nouveau, e.fait, retrait, quand, e.gid,
+                                                   e.priorite)
             self._ecrire_lignes(f, lignes, fin)
         r = {"ligne": e.ligne, "texte": nouveau}
         if quand is not None:
@@ -605,7 +645,8 @@ class Carnet:
                     lignes_c.pop()
                 lignes_c.append("")
                 position = len(lignes_c)
-            lignes_c[position:position] = self._bloc(e.texte, e.fait, "", e.rappel)
+            lignes_c[position:position] = self._bloc(e.texte, e.fait, "", e.rappel,
+                                                     priorite=e.priorite)
             if lignes_c[-1] != "":
                 lignes_c.append("")
             self._ecrire_lignes(cible, lignes_c, fin_c)
@@ -689,10 +730,19 @@ class Carnet:
         return len(faits)
 
     def trier(self, chemin: str, ordre: str = "faits_en_bas") -> int:
-        """Range les notes cochées en bas. Le tri se fait dans chaque suite de notes : des
-        notes séparées par un titre ou un paragraphe restent de leur côté. Renvoie le nombre
-        de notes déplacées."""
-        if ordre != "faits_en_bas":
+        """Trie une liste ; les notes cochées vont toujours en bas.
+        - « faits_en_bas » : seulement ça, l'ordre du reste est gardé ;
+        - « date » : par rappel, le plus proche d'abord, puis celles sans rappel ;
+        - « priorite » : haute, normale, basse ; à priorité égale, par rappel.
+        Le tri se fait dans chaque suite de notes : des notes séparées par un titre ou un
+        paragraphe restent de leur côté. Renvoie le nombre de notes déplacées."""
+        cles = {
+            "faits_en_bas": lambda e: (e.fait,),
+            "date": lambda e: (e.fait, e.rappel is None, e.rappel or datetime.max),
+            "priorite": lambda e: (e.fait, _RANG_PRIORITE.get(e.priorite, 1), e.rappel is None,
+                                   e.rappel or datetime.max),
+        }
+        if ordre not in cles:
             raise RefusNote("Ordre de tri inconnu.")
         with self._verrou:
             f = self._fichier(chemin)
@@ -706,7 +756,7 @@ class Carnet:
                     suites.append([e])
             deplaces = 0
             for suite in reversed(suites):          # de la fin : les numéros restent justes
-                triee = sorted(suite, key=lambda e: e.fait)
+                triee = sorted(suite, key=cles[ordre])
                 deplaces += sum(a is not b for a, b in zip(suite, triee))
                 bloc = [l for e in triee for l in lignes[e.ligne:e.fin + 1]]
                 lignes[suite[0].ligne:suite[-1].fin + 1] = bloc

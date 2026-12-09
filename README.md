@@ -192,6 +192,8 @@ Adresses : `GET /notes/listes`, `GET /notes/liste?chemin=Projets/Vocea`,
 `POST /notes/importer {texte, chemin | nouvelle: {nom, groupe}, apercu, sans_doublons}`,
 `POST /notes/placer {chemin, ligne, texte, index}`, `POST /notes/ordre-listes {groupe,
 chemins}`, `POST /notes/ordre-groupes {groupes}` (ordre gardé dans `Notes\.ordre.json`),
+`POST /notes/priorite {chemin, ligne, texte, priorite: "haute"|"basse"|""}`,
+`POST /notes/trier {chemin, ordre: "faits_en_bas"|"date"|"priorite"}`,
 `POST /notes/modifier {chemin, ligne, texte, nouveau, rappel?}` (rappel : date dite, vide =
 retiré ; absent = gardé), `POST /notes/deplacer {chemin, ligne, texte, vers}`,
 `POST /notes/partager {chemin, canal: "whatsapp"|"email", faits}` (Nestor ouvre le lien
@@ -322,7 +324,9 @@ Fait :
 23. ~~**Agenda : bandes** pour les rendez-vous « toute la journée » et de 24 h ou plus, qui
     traversent les cases de la semaine (comme Google Agenda) ; rendez-vous à l'heure avec
     pastille de couleur, jours passés grisés.~~
-24. Tri des tâches **par date** ou **par priorité**.
+24. ~~Tri **par date** ou **par priorité** (⇅ Trier : Terminés en bas / Date / Priorité) ;
+    priorité ⏫ haute / normale / 🔽 basse dans l'écran ⋯ (notation du module Tasks
+    d'Obsidian, gardée hors de Google).~~
 25. **Mot-clé au choix** (Nestor, Edgar, « OK Nabou »…) : un réglage commun à Vocea et Nestor
     (un mot inconnu de Vosk passe par la vérification de Whisper).
 26. **Commandes Vocea fournies par Nestor** : Nestor publie ses commandes, Vocea les montre
