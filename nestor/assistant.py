@@ -26,6 +26,7 @@ import threading
 import time
 import webbrowser
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 from datetime import date, datetime, time as heure, timedelta
 from urllib.parse import quote
 
@@ -456,6 +457,15 @@ class Assistant:
         if debut is None:
             return Resultat(False, "Je n'ai pas compris quel jour.")
         evenements = self.agenda.evenements(debut, debut + timedelta(days=nb_jours))
+        # Les tâches à faire dont le rappel tombe ces jours-là, mêlées aux rendez-vous.
+        if self.carnet is not None:
+            d0 = datetime.combine(debut, heure(0))
+            d1 = d0 + timedelta(days=nb_jours)
+            evenements = sorted(evenements + [
+                SimpleNamespace(titre=f"tâche « {t['texte'].split(chr(10))[0]} »",
+                                debut=t["rappel"], fin=t["rappel"], journee=False)
+                for t in self.carnet.rappels() if d0 <= t["rappel"] < d1],
+                key=lambda e: (e.debut, not e.journee))
         adresse = f"{ADRESSE_AGENDA}#{debut:%Y-%m-%d}"
         self.ouvrir(adresse)
         if not evenements:

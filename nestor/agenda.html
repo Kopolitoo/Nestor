@@ -76,6 +76,10 @@
                   margin-right: .3rem; vertical-align: .05rem; }
   .ev .h { color: var(--text-secondary); }
   .passe { opacity: .5; }
+  .ev .case-tache { color: var(--text-primary); margin-right: .25rem; }
+  .detail.tache { border-left-color: var(--text-secondary); }
+  .detail .actions .boutons { display: flex; gap: .4rem; }
+  .detail .actions a.bouton { min-height: 2rem; font-size: .85rem; padding: 0 .6rem; }
   .plus { font-size: .8rem; color: var(--text-secondary); }
 
   #jour-detail { background: var(--surface-1); border-radius: .5rem; padding: .7rem .9rem;
@@ -161,7 +165,7 @@ const TAILLES = [12, 13, 14, 16, 18, 20, 22, 24, 28];
 const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",
               "septembre", "octobre", "novembre", "décembre"];
 const JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
-const etat = { annee: 0, mois: 0, choisi: "", evenements: [], agendas: [], signature: "",
+const etat = { annee: 0, mois: 0, choisi: "", evenements: [], taches: [], agendas: [], signature: "",
                vue: "agenda", aSupprimer: null };
 
 const $ = (id) => document.getElementById(id);
@@ -226,6 +230,11 @@ function dernierJour(e) {
   if (e.journee || e.fin.slice(11) === "00:00") { const f = jourDe(e.fin); f.setDate(f.getDate() - 1); fin = iso(f); }
   return fin < e.debut.slice(0, 10) ? e.debut.slice(0, 10) : fin;
 }
+// Tâches d'un jour, présentées comme des rendez-vous (debut, titre) avec tache = la tâche.
+function tachesDu(j) {
+  return etat.taches.filter((t) => t.rappel.slice(0, 10) === j)
+    .map((t) => ({ tache: t, titre: t.texte.split("\n")[0], debut: t.rappel }));
+}
 function couleur(e) {
   const a = etat.agendas.find((x) => x.chemin === e.chemin);
   return (a && a.couleur) || "var(--accent)";
@@ -243,10 +252,11 @@ async function relever() {
       fetch("/agenda/agendas", { cache: "no-store" }).then((x) => x.json())]);
   } catch (e) { message("Nestor ne répond pas.", false); return; }
   if (!r.ok) { message(r.reponse || "Agenda indisponible.", false); return; }
-  const signature = JSON.stringify([r.evenements, a.agendas, etat.annee, etat.mois, etat.choisi]);
+  const signature = JSON.stringify([r.evenements, r.taches, a.agendas, etat.annee, etat.mois, etat.choisi]);
   if (signature === etat.signature) return;
   etat.signature = signature;
   etat.evenements = r.evenements;
+  etat.taches = r.taches || [];
   etat.agendas = a.agendas || [];
   dessiner();
 }
@@ -307,13 +317,18 @@ function dessinerSemaine(jours) {
     heures.style.gridColumn = String(k + 1);
     heures.style.gridRow = String(2 + nbLignes);
     // Comme Google : un rendez-vous de moins de 24 h n'apparaît que le jour où il commence.
-    const evs = evenementsDu(d).filter((e) => !estBande(e) && e.debut.slice(0, 10) === j);
+    const evs = evenementsDu(d).filter((e) => !estBande(e) && e.debut.slice(0, 10) === j)
+      .concat(tachesDu(j)).sort((x, y) => x.debut.localeCompare(y.debut));
     const place = cachees[k] ? 3 : 4;
     for (const e of evs.slice(0, evs.length > place ? place - 1 : place)) {
       const ligne = el("div", "ev");
-      const pastille = el("span", "pastille");
-      pastille.style.background = couleur(e);
-      ligne.append(pastille);
+      if (e.tache) {
+        ligne.append(el("span", "case-tache", "☐"));
+      } else {
+        const pastille = el("span", "pastille");
+        pastille.style.background = couleur(e);
+        ligne.append(pastille);
+      }
       ligne.append(el("span", "h", e.debut.slice(11, 16) + " "));
       ligne.append(document.createTextNode(e.titre));
       heures.append(ligne);
@@ -350,7 +365,8 @@ function dessinerJour() {
   const d = jourDe(etat.choisi);
   zone.replaceChildren(el("h2", null, `${JOURS[(d.getDay() + 6) % 7]} ${d.getDate()} ${MOIS[d.getMonth()]} ${d.getFullYear()}`));
   const evs = evenementsDu(d);
-  if (!evs.length) zone.append(el("div", "vide", "Rien de prévu."));
+  const taches = tachesDu(etat.choisi);
+  if (!evs.length && !taches.length) zone.append(el("div", "vide", "Rien de prévu."));
   for (const e of evs) {
     const bloc = el("div", "detail");
     bloc.style.borderLeftColor = couleur(e);
@@ -368,6 +384,29 @@ function dessinerJour() {
       b.addEventListener("click", () => demanderSuppression(e));
       actions.append(b);
     }
+    bloc.append(actions);
+    zone.append(bloc);
+  }
+  // Les tâches dont le rappel tombe ce jour-là.
+  for (const x of taches) {
+    const t = x.tache;
+    const bloc = el("div", "detail tache");
+    const [titre, ...suite] = t.texte.split("\n");
+    bloc.append(el("div", "quand", `☐ Tâche · rappel à ${heure(t.rappel)}`), el("div", "titre", titre));
+    if (suite.length) bloc.append(el("div", "plus-info", suite.join("\n")));
+    const actions = el("div", "actions");
+    actions.append(el("span", "quand", t.liste));
+    const boutons = el("div", "boutons");
+    const fait = el("button", null, "✔ Fait");
+    fait.title = "Cocher la tâche dans sa liste";
+    fait.addEventListener("click", async () => {
+      const r = await action("/notes/cocher", { chemin: t.chemin, ligne: t.ligne, texte: t.texte, fait: true });
+      if (r.ok) { message(`Tâche « ${titre} » faite.`, true); etat.signature = ""; relever(); }
+    });
+    const voir = el("a", "bouton", "📝 Voir la liste");
+    voir.href = "/notes#" + encodeURIComponent(t.chemin);
+    boutons.append(fait, voir);
+    actions.append(boutons);
     bloc.append(actions);
     zone.append(bloc);
   }

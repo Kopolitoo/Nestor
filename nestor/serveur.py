@@ -364,7 +364,14 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                     fin = date.fromisoformat((q.get("fin") or [""])[0])
                     if not debut < fin <= debut + timedelta(days=400):
                         raise ValueError("période")
-                    return self._json(200, {"ok": True, "evenements": [
+                    # Les tâches à faire qui ont un rappel ces jours-là (comme Google Agenda).
+                    taches = []
+                    if carnet is not None:
+                        d0, d1 = datetime.combine(debut, dtime(0)), datetime.combine(fin, dtime(0))
+                        taches = [{"chemin": t["chemin"], "liste": t["nom"], "ligne": t["ligne"],
+                                   "texte": t["texte"], "rappel": t["rappel"].strftime("%Y-%m-%dT%H:%M")}
+                                  for t in carnet.rappels() if d0 <= t["rappel"] < d1]
+                    return self._json(200, {"ok": True, "taches": taches, "evenements": [
                         e.en_dict() for e in agenda.evenements(debut, fin)]})
                 if methode == "POST" and p == ["agenda", "ajouter"]:
                     jour = date.fromisoformat(str(corps.get("date") or ""))

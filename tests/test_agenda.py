@@ -250,3 +250,31 @@ def test_serveur_agenda(tmp_path, ag):
     finally:
         s.shutdown()
         s.server_close()
+
+
+def test_taches_dans_l_agenda(tmp_path, ag):
+    """Les tâches avec un rappel apparaissent dans l'agenda (page et « qu'est-ce que j'ai »)."""
+    import http.client, json, threading
+    from nestor.notes import Carnet
+    from nestor.serveur import creer_serveur
+    carnet = Carnet(tmp_path / "Notes")
+    carnet.creer_liste("Tâches")
+    rappel = datetime.combine(DEMAIN, datetime.min.time()).replace(hour=9)
+    carnet.ajouter("Tâches", "placer les connecteurs", rappel=rappel)
+    carnet.ajouter("Tâches", "sans rappel")
+    m = Maison(faux.CONFIG, faux.fabrique_appareil, faux.fabrique_imprimante)
+    a = Assistant(m, carnet, ouvrir=lambda u: None, agenda=ag)
+    ag.ajouter("Principal", "Dentiste", rappel.replace(hour=10))
+    r = a.phrase("qu'est-ce que j'ai demain")
+    assert r.reponse.endswith(": 9 h tâche « placer les connecteurs » ; 10 h Dentiste.")
+    s = creer_serveur(m, 0, carnet=carnet, agenda=ag)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    try:
+        c = http.client.HTTPConnection("127.0.0.1", s.server_address[1], timeout=5)
+        c.request("GET", f"/agenda/evenements?debut={DEMAIN:%Y-%m-%d}&fin={DEMAIN + timedelta(days=1):%Y-%m-%d}")
+        r = json.loads(c.getresponse().read())
+        assert [(t["texte"], t["liste"], t["rappel"]) for t in r["taches"]] == [
+            ("placer les connecteurs", "Tâches", f"{DEMAIN:%Y-%m-%d}T09:00")]
+    finally:
+        s.shutdown()
+        s.server_close()

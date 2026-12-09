@@ -229,7 +229,9 @@ rappel à 9 h). Chaque note garde l'identifiant de sa tâche Google en commentai
 
 Page `/agenda` : le mois entier ; un clic sur un jour montre ses rendez-vous à droite
 (lieu, description, 🗑 Supprimer avec confirmation) ; ➕ Rendez-vous (jour, heure, durée ou
-toute la journée, lieu, agenda). Une notification Windows avec son prévient **1 heure avant**
+toute la journée, lieu, agenda). Les tâches à faire qui ont un rappel (toutes listes) apparaissent aussi, avec une case ☐,
+au jour de leur rappel ; dans le détail du jour : ✔ Fait et 📝 Voir la liste. Elles sont
+aussi citées par « qu'est-ce que j'ai demain ? ». Une notification Windows avec son prévient **1 heure avant**
 chaque rendez-vous (pas pour ceux « toute la journée »).
 
 Fichiers : `Documents\Nestor\Agenda\<agenda>.md`, un rendez-vous par ligne, rangés par date :
