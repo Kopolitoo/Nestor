@@ -339,6 +339,19 @@ Fait :
     personnels : à vérifier avant de commencer. Sinon : Google Tasks (étape 16) pour les
     listes de tâches.
 
+Ajouté d'après les notes `Projets/Nestor` (09/12/2026), par ordre de priorité :
+28. **Supprimer une liste** (vide, ou avec confirmation qui montre ce qu'elle contient).
+29. **Agendas : affichage et couleurs** : choisir les agendas affichés (sous-menu), la couleur
+    de chaque agenda, et celle d'un rendez-vous (par défaut celle de son agenda), envoyées à
+    Google (qui n'a que 11 couleurs pour un rendez-vous).
+30. **Déplacer un rendez-vous par glisser-déposer** (Prunel) dans la page du mois.
+31. **Rendez-vous répétés** : en créer, et à la modification choisir « seulement celui-ci »
+    ou « celui-ci et les suivants » (aujourd'hui chaque occurrence est un rendez-vous à part).
+32. **Sous-tâches** imbriquées dans une tâche, avec un indicateur de progression (Google
+    Tasks connaît les sous-tâches).
+33. **Pièce jointe** à une note : un fichier copié dans `Documents\Nestor`, ouvert d'un clic,
+    retiré si besoin.
+
 À faire (domotique) :
 9. **Mode musique des ampoules** (couleur et intensité qui suivent la musique). Les ampoules
    n'ont pas de micro : c'est l'application qui écoute et leur envoie les couleurs. Nestor le
