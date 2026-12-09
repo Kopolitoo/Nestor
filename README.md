@@ -327,7 +327,7 @@ Fait :
 24. ~~Tri **par date** ou **par priorité** (⇅ Trier : Terminés en bas / Date / Priorité) ;
     priorité ⏫ haute / normale / 🔽 basse dans l'écran ⋯ (notation du module Tasks
     d'Obsidian, gardée hors de Google).~~
-25. **Mot-clé au choix** (Nestor, Edgar, « OK Nabou »…) : un réglage commun à Vocea et Nestor
+25. (Reportée à plus tard, à la demande de l'utilisateur, le 09/12/2026.) **Mot-clé au choix** (Nestor, Edgar, « OK Nabou »…) : un réglage commun à Vocea et Nestor
     (un mot inconnu de Vosk passe par la vérification de Whisper).
 26. **Commandes Vocea fournies par Nestor** : Nestor publie ses commandes, Vocea les montre
     « venant de Nestor » et alerte avant toute modification (travail aussi dans Vocea).
