@@ -324,7 +324,7 @@ Fait :
 23. ~~**Agenda : bandes** pour les rendez-vous « toute la journée » et de 24 h ou plus, qui
     traversent les cases de la semaine (comme Google Agenda) ; rendez-vous à l'heure avec
     pastille de couleur, jours passés grisés.~~
-24. ~~Tri **par date** ou **par priorité** (⇅ Trier : Terminés en bas / Date / Priorité) ;
+24. ~~Tri **par date** ou **par priorité** (⇅ Trier : Terminés en bas / Date / Priorité ; un 2e clic inverse le tri) ;
     priorité ⏫ haute / normale / 🔽 basse dans l'écran ⋯ (notation du module Tasks
     d'Obsidian, gardée hors de Google).~~
 25. (Reportée à plus tard, à la demande de l'utilisateur, le 09/12/2026.) **Mot-clé au choix** (Nestor, Edgar, « OK Nabou »…) : un réglage commun à Vocea et Nestor

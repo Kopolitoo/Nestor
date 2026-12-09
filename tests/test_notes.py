@@ -402,3 +402,28 @@ def test_trier_par_date_et_priorite(tmp_path):
     c.trier("Perso", "priorite")
     assert textes() == ["jeudi", "lundi", "sans date", "basse", "fait"]
     assert c.trier("Perso", "priorite") == 0
+
+
+def test_deuxieme_clic_inverse_le_tri(tmp_path):
+    from datetime import datetime
+    from nestor.notes import Carnet
+    c = Carnet(tmp_path / "Notes")
+    c.ajouter("Perso", "lundi", rappel=datetime(2026, 12, 7, 9, 0))
+    c.ajouter("Perso", "sans date")
+    c.ajouter("Perso", "jeudi", rappel=datetime(2026, 12, 10, 9, 0))
+    c.ajouter("Perso", "fait")
+    c.cocher("Perso", 5, "fait", True)
+    textes = lambda: [e["texte"] for e in c.lire("Perso")["elements"]]
+    assert c.trier_ou_inverser("Perso", "date") == {"nombre": 2, "inverse": False}
+    assert textes() == ["lundi", "jeudi", "sans date", "fait"]
+    assert c.trier_ou_inverser("Perso", "date")["inverse"] is True
+    assert textes() == ["jeudi", "lundi", "sans date", "fait"]
+    assert c.trier_ou_inverser("Perso", "date")["inverse"] is False    # et ainsi de suite
+    assert textes() == ["lundi", "jeudi", "sans date", "fait"]
+    c.trier_ou_inverser("Perso", "faits_en_bas")                        # déjà en bas : en haut
+    assert textes() == ["fait", "lundi", "jeudi", "sans date"]
+    c.definir_priorite("Perso", 3, "lundi", "basse")
+    c.trier_ou_inverser("Perso", "priorite")
+    assert textes() == ["jeudi", "sans date", "lundi", "fait"]
+    c.trier_ou_inverser("Perso", "priorite")
+    assert textes() == ["lundi", "jeudi", "sans date", "fait"]

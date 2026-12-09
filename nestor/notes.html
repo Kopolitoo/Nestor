@@ -149,9 +149,9 @@
         <h2 id="nom-liste"></h2>
         <button id="bouton-modifier">✎ Renommer / déplacer</button>
         <span class="tri"><span>⇅ Trier :</span>
-          <button id="bouton-trier" title="Les éléments cochés vont en bas">Terminés en bas</button>
-          <button id="trier-date" title="Par rappel, le plus proche d'abord (cochés en bas)">Date</button>
-          <button id="trier-priorite" title="Haute, normale, basse (cochés en bas)">Priorité</button>
+          <button id="bouton-trier" title="Les éléments cochés vont en bas ; un 2e clic les met en haut">Terminés en bas</button>
+          <button id="trier-date" title="Par rappel, le plus proche d'abord ; un 2e clic inverse (cochés toujours en bas)">Date</button>
+          <button id="trier-priorite" title="Haute, normale, basse ; un 2e clic inverse (cochés toujours en bas)">Priorité</button>
         </span>
         <button id="bouton-partager">↗ Partager</button>
         <button id="bouton-vider">🧹 Effacer les cochés</button>
@@ -500,9 +500,8 @@ function dessinerListe() {
   const faits = l.elements.filter((e) => e.fait).length;
   $("bouton-vider").disabled = !faits;
   $("bouton-partager").disabled = !l.elements.length;
-  // « Terminés en bas » n'a de sens que si une note cochée est au-dessus d'une non cochée.
-  const premierNonFait = l.elements.map((e) => e.fait).lastIndexOf(false);
-  $("bouton-trier").disabled = !l.elements.slice(0, premierNonFait).some((e) => e.fait);
+  // « Terminés en bas » (2e clic : en haut) : il faut des notes cochées et non cochées.
+  $("bouton-trier").disabled = !faits || faits === l.elements.length;
   $("trier-date").disabled = l.elements.length < 2;
   $("trier-priorite").disabled = l.elements.length < 2;
   const zone = $("elements");

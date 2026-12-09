@@ -324,12 +324,17 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                         chemin, str(corps.get("canal") or "whatsapp"),
                         corps.get("faits") is True).en_dict())
                 if p == ["notes", "trier"]:
-                    n = carnet.trier(chemin, str(corps.get("ordre") or "faits_en_bas"))
-                    dit = {"faits_en_bas": "Terminés rangés en bas.", "date": "Trié par date.",
-                           "priorite": "Trié par priorité."}
-                    return self._json(200, {"ok": True, "nombre": n, "reponse":
-                                            dit.get(str(corps.get("ordre") or "faits_en_bas"),
-                                                    "Trié.") if n else "Déjà en ordre."})
+                    ordre = str(corps.get("ordre") or "faits_en_bas")
+                    r = carnet.trier_ou_inverser(chemin, ordre)
+                    dit = {("faits_en_bas", False): "Terminés rangés en bas.",
+                           ("faits_en_bas", True): "Terminés rangés en haut.",
+                           ("date", False): "Trié par date : la plus proche d'abord.",
+                           ("date", True): "Trié par date : la plus lointaine d'abord.",
+                           ("priorite", False): "Trié par priorité : haute d'abord.",
+                           ("priorite", True): "Trié par priorité : basse d'abord."}
+                    return self._json(200, {"ok": True, **r, "reponse":
+                                            dit[(ordre, r["inverse"])] if r["nombre"]
+                                            else "Rien à trier."})
                 if p == ["notes", "renommer"]:
                     r = carnet.renommer_liste(chemin, corps.get("nom"), corps.get("groupe") or "")
                     return self._json(200, {"ok": True, "reponse": "Liste modifiée.", **r})

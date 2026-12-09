@@ -729,20 +729,47 @@ class Carnet:
                 self._ecrire_lignes(f, lignes, fin)
         return len(faits)
 
-    def trier(self, chemin: str, ordre: str = "faits_en_bas") -> int:
-        """Trie une liste ; les notes cochées vont toujours en bas.
-        - « faits_en_bas » : seulement ça, l'ordre du reste est gardé ;
-        - « date » : par rappel, le plus proche d'abord, puis celles sans rappel ;
-        - « priorite » : haute, normale, basse ; à priorité égale, par rappel.
-        Le tri se fait dans chaque suite de notes : des notes séparées par un titre ou un
-        paragraphe restent de leur côté. Renvoie le nombre de notes déplacées."""
-        cles = {
-            "faits_en_bas": lambda e: (e.fait,),
-            "date": lambda e: (e.fait, e.rappel is None, e.rappel or datetime.max),
-            "priorite": lambda e: (e.fait, _RANG_PRIORITE.get(e.priorite, 1), e.rappel is None,
-                                   e.rappel or datetime.max),
-        }
-        if ordre not in cles:
+    @staticmethod
+    def _ordonner(suite: list[Element], ordre: str, inverse: bool) -> list[Element]:
+        """L'ordre voulu d'une suite de notes (tri stable : à égalité, l'ordre actuel reste).
+        - « faits_en_bas » : les cochées en bas (inverse : en haut), le reste ne bouge pas ;
+        - « date » : par rappel, le plus proche d'abord (inverse : le plus lointain), celles
+          sans rappel ensuite ;
+        - « priorite » : haute, normale, basse (inverse : basse d'abord) ; à priorité égale,
+          par rappel dans le même sens.
+        Pour « date » et « priorite », les cochées restent en bas dans les deux sens."""
+        faits = [e for e in suite if e.fait]
+        a_faire = [e for e in suite if not e.fait]
+        if ordre == "faits_en_bas":
+            return faits + a_faire if inverse else a_faire + faits
+
+        def par_date(groupe):
+            datees = sorted((e for e in groupe if e.rappel), key=lambda e: e.rappel, reverse=inverse)
+            return datees + [e for e in groupe if not e.rappel]
+
+        if ordre == "date":
+            return par_date(a_faire) + par_date(faits)
+
+        def par_priorite(groupe):
+            rangs = sorted(set(_RANG_PRIORITE.values()), reverse=inverse)
+            return [x for r in rangs
+                    for x in par_date([e for e in groupe if _RANG_PRIORITE.get(e.priorite, 1) == r])]
+        return par_priorite(a_faire) + par_priorite(faits)
+
+    def trier_ou_inverser(self, chemin: str, ordre: str) -> dict:
+        """Trie ; si la liste est déjà triée dans ce sens, trie dans l'autre sens (un 2e clic
+        sur le même bouton inverse le tri)."""
+        n = self.trier(chemin, ordre)
+        if n:
+            return {"nombre": n, "inverse": False}
+        n = self.trier(chemin, ordre, inverse=True)
+        return {"nombre": n, "inverse": bool(n)}
+
+    def trier(self, chemin: str, ordre: str = "faits_en_bas", inverse: bool = False) -> int:
+        """Trie une liste (voir _ordonner). Le tri se fait dans chaque suite de notes : des
+        notes séparées par un titre ou un paragraphe restent de leur côté. Renvoie le nombre
+        de notes déplacées."""
+        if ordre not in ("faits_en_bas", "date", "priorite"):
             raise RefusNote("Ordre de tri inconnu.")
         with self._verrou:
             f = self._fichier(chemin)
@@ -756,7 +783,7 @@ class Carnet:
                     suites.append([e])
             deplaces = 0
             for suite in reversed(suites):          # de la fin : les numéros restent justes
-                triee = sorted(suite, key=cles[ordre])
+                triee = self._ordonner(suite, ordre, inverse)
                 deplaces += sum(a is not b for a, b in zip(suite, triee))
                 bloc = [l for e in triee for l in lignes[e.ligne:e.fin + 1]]
                 lignes[suite[0].ligne:suite[-1].fin + 1] = bloc
