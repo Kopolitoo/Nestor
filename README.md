@@ -317,10 +317,11 @@ Fait :
     ligne = un élément ; puces, numéros, cases, « ✓ ~fait~ », préfixes des messages WhatsApp
     et format de partage de Nestor reconnus ; aperçu, nouvelle liste ou liste ouverte,
     doublons ignorés.~~
-22. **Dictée sans clic** : une note dictée dans le champ est ajoutée seule après un silence
+22. (Reportée à plus tard, à la demande de l'utilisateur, le 09/12/2026.) **Dictée sans clic** : une note dictée dans le champ est ajoutée seule après un silence
     (quelques secondes, réglable), avec un décompte visible pour annuler ou continuer.
-23. **Agenda : bandes** pour les rendez-vous « toute la journée » et de plusieurs jours, qui
-    traversent les cases de la semaine (comme Google Agenda).
+23. ~~**Agenda : bandes** pour les rendez-vous « toute la journée » et de 24 h ou plus, qui
+    traversent les cases de la semaine (comme Google Agenda) ; rendez-vous à l'heure avec
+    pastille de couleur, jours passés grisés.~~
 24. Tri des tâches **par date** ou **par priorité**.
 25. **Mot-clé au choix** (Nestor, Edgar, « OK Nabou »…) : un réglage commun à Vocea et Nestor
     (un mot inconnu de Vosk passe par la vérification de Whisper).

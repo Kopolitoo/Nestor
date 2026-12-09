@@ -46,23 +46,36 @@
   input:focus, select:focus { outline: none; border-color: var(--accent); }
 
   #vue-agenda { display: grid; grid-template-columns: 4fr minmax(18rem, 1.2fr); gap: 1.2rem; }
-  #mois { display: grid; grid-template-columns: repeat(7, 1fr); grid-template-rows: auto;
-          grid-auto-rows: 1fr; gap: 3px; min-height: 0; }
+  /* Le mois : une rangée par semaine. Dans chaque semaine, les cases des jours (fond
+     cliquable), puis par-dessus : les numéros, les bandes (journée entière ou plusieurs jours,
+     qui traversent les cases comme dans Google Agenda) et les rendez-vous à l'heure. */
+  #mois { display: flex; flex-direction: column; gap: 3px; min-height: 0; }
+  .noms-jours { display: grid; grid-template-columns: repeat(7, 1fr); column-gap: 3px; }
   .nom-jour { text-align: center; color: var(--text-secondary); font-size: .9rem; padding: .1rem 0; }
-  .jour { background: var(--surface-1); border: 2px solid transparent; border-radius: .4rem;
-          padding: .2rem .3rem; overflow: hidden; cursor: pointer; display: flex;
-          flex-direction: column; justify-content: flex-start; align-items: stretch;
-          gap: 2px; min-height: 0; text-align: left; }
+  .semaine { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(7, 1fr);
+             column-gap: 3px; row-gap: 2px; overflow: hidden; }
+  .jour { grid-row: 1 / -1; background: var(--surface-1); border: 2px solid transparent;
+          border-radius: .4rem; cursor: pointer; min-height: 0; padding: 0; }
   .jour:hover { border-color: var(--border); }
   .jour.autre-mois { opacity: .45; }
-  .jour.aujourdhui .numero { background: var(--accent); color: #fff; border-radius: 1rem;
-                             padding: 0 .45rem; }
   .jour.choisi { border-color: var(--accent); background: #1a2330; }
-  .numero { align-self: flex-start; font-weight: 600; font-size: .95rem; }
-  .ev { font-size: .82rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-        border-left: 3px solid var(--accent); padding-left: .25rem; border-radius: 2px; }
-  .ev.journee { background: var(--surface-2); }
+  .numero { grid-row: 1; justify-self: center; margin-top: .2rem; font-weight: 600;
+            font-size: .95rem; pointer-events: none; z-index: 1; }
+  .numero.autre-mois { opacity: .45; }
+  .numero.aujourdhui { background: var(--accent); color: #fff; border-radius: 1rem; padding: 0 .45rem; }
+  .bande { z-index: 2; margin: 0 4px; padding: 0 .4rem; border-radius: .3rem; font-size: .8rem;
+           line-height: 1.25rem; height: 1.25rem; white-space: nowrap; overflow: hidden;
+           text-overflow: ellipsis; color: #fff; background: var(--accent); cursor: pointer;
+           font-weight: 600; }
+  .bande.suite-avant { margin-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+  .bande.suite-apres { margin-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+  .heures { z-index: 1; pointer-events: none; min-height: 0; overflow: hidden; padding: 0 .3rem .2rem;
+            display: flex; flex-direction: column; gap: 2px; }
+  .ev { font-size: .82rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ev .pastille { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%;
+                  margin-right: .3rem; vertical-align: .05rem; }
   .ev .h { color: var(--text-secondary); }
+  .passe { opacity: .5; }
   .plus { font-size: .8rem; color: var(--text-secondary); }
 
   #jour-detail { background: var(--surface-1); border-radius: .5rem; padding: .7rem .9rem;
@@ -203,6 +216,16 @@ function evenementsDu(jour) {
     return debut <= j && j <= (fin < debut ? debut : fin);
   });
 }
+// Une bande : toute la journée, ou 24 heures et plus.
+function estBande(e) {
+  return e.journee || (new Date(e.fin) - new Date(e.debut)) >= 24 * 3600 * 1000;
+}
+// Dernier jour (compris) d'un rendez-vous.
+function dernierJour(e) {
+  let fin = e.fin.slice(0, 10);
+  if (e.journee || e.fin.slice(11) === "00:00") { const f = jourDe(e.fin); f.setDate(f.getDate() - 1); fin = iso(f); }
+  return fin < e.debut.slice(0, 10) ? e.debut.slice(0, 10) : fin;
+}
 function couleur(e) {
   const a = etat.agendas.find((x) => x.chemin === e.chemin);
   return (a && a.couleur) || "var(--accent)";
@@ -228,35 +251,98 @@ async function relever() {
   dessiner();
 }
 
+const MAX_BANDES = 3;      // au-delà, « + N autres » dans la case
+
 function dessiner() {
   $("titre").textContent = `Agenda — ${MOIS[etat.mois]} ${etat.annee}`;
   const grille = $("mois");
-  grille.replaceChildren(...JOURS.map((j) => el("div", "nom-jour", j)));
+  const noms = el("div", "noms-jours");
+  noms.append(...JOURS.map((j) => el("div", "nom-jour", j)));
+  grille.replaceChildren(noms);
+  const jours = joursAffiches();
+  for (let s = 0; s < 6; s++) grille.append(dessinerSemaine(jours.slice(s * 7, s * 7 + 7)));
+  dessinerJour();
+  ajusterHauteur();
+}
+
+function dessinerSemaine(jours) {
+  const semaine = el("div", "semaine");
+  const debut = iso(jours[0]), fin = iso(jours[6]);
   const aujourdhui = iso(new Date());
-  for (const d of joursAffiches()) {
+
+  // Bandes de la semaine, rangées sur des lignes sans se chevaucher (les plus longues d'abord).
+  const bandes = etat.evenements.filter((e) => estBande(e) && e.debut.slice(0, 10) <= fin && dernierJour(e) >= debut)
+    .map((e) => {
+      const a = Math.max(0, jours.findIndex((d) => iso(d) === e.debut.slice(0, 10)));
+      const z = dernierJour(e) > fin ? 6 : jours.findIndex((d) => iso(d) === dernierJour(e));
+      return { e, a: e.debut.slice(0, 10) < debut ? 0 : a, z };
+    })
+    .sort((x, y) => x.a - y.a || (y.z - y.a) - (x.z - x.a));
+  const lignes = [];                      // pour chaque ligne : dernier jour occupé
+  const cachees = Array(7).fill(0);
+  for (const b of bandes) {
+    let n = lignes.findIndex((dernier) => dernier < b.a);
+    if (n < 0) { n = lignes.length; lignes.push(-1); }
+    if (n >= MAX_BANDES) { for (let k = b.a; k <= b.z; k++) cachees[k]++; b.n = -1; continue; }
+    lignes[n] = b.z;
+    b.n = n;
+  }
+  const nbLignes = Math.min(lignes.length, MAX_BANDES);
+  semaine.style.gridTemplateRows = `1.5rem ${"1.25rem ".repeat(nbLignes)}minmax(0, 1fr)`;
+
+  jours.forEach((d, k) => {
     const j = iso(d);
     const classes = ["jour"];
     if (d.getMonth() !== etat.mois) classes.push("autre-mois");
-    if (j === aujourdhui) classes.push("aujourdhui");
     if (j === etat.choisi) classes.push("choisi");
     const case_ = el("button", classes.join(" "));
+    case_.style.gridColumn = String(k + 1);
     case_.setAttribute("aria-label", `${d.getDate()} ${MOIS[d.getMonth()]}`);
-    case_.append(el("span", "numero", String(d.getDate())));
-    const evs = evenementsDu(d);
-    const place = 5;
-    for (const e of evs.slice(0, evs.length > place ? place - 1 : place)) {
-      const ligne = el("div", e.journee ? "ev journee" : "ev");
-      ligne.style.borderLeftColor = couleur(e);
-      if (!e.journee && e.debut.slice(0, 10) === j) ligne.append(el("span", "h", heure(e.debut) + " "));
-      ligne.append(document.createTextNode(e.titre));
-      case_.append(ligne);
-    }
-    if (evs.length > place) case_.append(el("div", "plus", `+ ${evs.length - place + 1} autres`));
     case_.addEventListener("click", () => choisir(j));
-    grille.append(case_);
+    const numero = el("span", "numero" + (d.getMonth() !== etat.mois ? " autre-mois" : "")
+                                       + (j === aujourdhui ? " aujourdhui" : ""), String(d.getDate()));
+    numero.style.gridColumn = String(k + 1);
+    // Rendez-vous à l'heure du jour.
+    const heures = el("div", j < aujourdhui ? "heures passe" : "heures");
+    heures.style.gridColumn = String(k + 1);
+    heures.style.gridRow = String(2 + nbLignes);
+    // Comme Google : un rendez-vous de moins de 24 h n'apparaît que le jour où il commence.
+    const evs = evenementsDu(d).filter((e) => !estBande(e) && e.debut.slice(0, 10) === j);
+    const place = cachees[k] ? 3 : 4;
+    for (const e of evs.slice(0, evs.length > place ? place - 1 : place)) {
+      const ligne = el("div", "ev");
+      const pastille = el("span", "pastille");
+      pastille.style.background = couleur(e);
+      ligne.append(pastille);
+      ligne.append(el("span", "h", e.debut.slice(11, 16) + " "));
+      ligne.append(document.createTextNode(e.titre));
+      heures.append(ligne);
+    }
+    const autres = Math.max(0, evs.length - (evs.length > place ? place - 1 : place)) + cachees[k];
+    if (autres) heures.append(el("div", "plus", `+ ${autres} autre${autres > 1 ? "s" : ""}`));
+    semaine.append(case_, numero, heures);
+  });
+
+  for (const b of bandes) {
+    if (b.n < 0) continue;
+    const classes = ["bande"];
+    if (b.e.debut.slice(0, 10) < debut) classes.push("suite-avant");
+    if (dernierJour(b.e) > fin) classes.push("suite-apres");
+    if (dernierJour(b.e) < aujourdhui) classes.push("passe");
+    const bande = el("div", classes.join(" "), b.e.titre);
+    bande.title = b.e.titre;
+    bande.style.gridColumn = `${b.a + 1} / ${b.z + 2}`;
+    bande.style.gridRow = String(2 + b.n);
+    bande.style.background = couleur(b.e);
+    // Un clic sur la bande choisit le jour sous le pointeur.
+    bande.addEventListener("click", (ev) => {
+      const r = semaine.getBoundingClientRect();
+      const k = Math.max(0, Math.min(6, Math.floor((ev.clientX - r.left) / (r.width / 7))));
+      choisir(iso(jours[k]));
+    });
+    semaine.append(bande);
   }
-  dessinerJour();
-  ajusterHauteur();
+  return semaine;
 }
 
 function dessinerJour() {
