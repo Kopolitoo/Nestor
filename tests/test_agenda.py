@@ -10,6 +10,7 @@ from nestor.agenda import Agenda, Evenement
 from nestor.assistant import Assistant
 from nestor.google_agenda import depuis_google, synchroniser_agenda
 from nestor.maison import Maison
+from nestor.notes import RefusNote
 from nestor.rappels import Rappels
 
 DEMAIN = date.today() + timedelta(days=1)
@@ -275,6 +276,60 @@ def test_taches_dans_l_agenda(tmp_path, ag):
         r = json.loads(c.getresponse().read())
         assert [(t["texte"], t["liste"], t["rappel"]) for t in r["taches"]] == [
             ("placer les connecteurs", "Tâches", f"{DEMAIN:%Y-%m-%d}T09:00")]
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def test_modifier_un_rendez_vous(ag):
+    ag.creer("Travail")
+    ev = ag.ajouter("Principal", "dentiste", datetime(2026, 12, 8, 10, 0))
+    ag.appliquer_synchro("Principal", {}, [], [(ev.ligne, "Dentiste", "G1")])
+    ev = ag.elements("Principal")[0]
+    m = ag.modifier("Principal", ev.ligne, "Dentiste", "Principal", "Dentiste Dr Martin",
+                    datetime(2026, 12, 9, 14, 0), datetime(2026, 12, 9, 15, 30),
+                    lieu="Paris", description="apporter la radio")
+    e = ag.elements("Principal")[0]
+    assert (e.titre, e.debut, e.fin, e.lieu, e.description, e.gid) == (
+        "Dentiste Dr Martin", datetime(2026, 12, 9, 14, 0), datetime(2026, 12, 9, 15, 30),
+        "Paris", "apporter la radio", "G1")              # même rendez-vous Google
+    with pytest.raises(RefusNote):                         # ancien titre : a changé entre-temps
+        ag.modifier("Principal", e.ligne, "Dentiste", "Principal", "x", datetime(2026, 12, 9, 9))
+    # Vers un autre agenda : retiré d'ici, ajouté là-bas sans identifiant Google.
+    ag.modifier("Principal", e.ligne, m.titre, "Travail", m.titre, datetime(2026, 12, 10),
+                journee=True)
+    assert ag.elements("Principal") == []
+    t = ag.elements("Travail")[0]
+    assert (t.titre, t.journee, t.gid, t.fin) == (m.titre, True, None, datetime(2026, 12, 11))
+
+
+def test_page_ajouter_et_modifier(tmp_path, ag):
+    import http.client, json, threading
+    from nestor.serveur import creer_serveur
+    m = Maison(faux.CONFIG, faux.fabrique_appareil, faux.fabrique_imprimante)
+    s = creer_serveur(m, 0, agenda=ag)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+
+    def post(chemin, corps):
+        c = http.client.HTTPConnection("127.0.0.1", s.server_address[1], timeout=5)
+        c.request("POST", chemin, json.dumps(corps), {"X-Nestor": "1", "Content-Type": "application/json"})
+        return json.loads(c.getresponse().read())
+    try:
+        r = post("/agenda/ajouter", {"agenda": "Principal", "titre": "Soirée", "date": "2026-12-08",
+                                     "heure": "23:00", "heure_fin": "01:00"})
+        assert r["ok"], r
+        e = ag.elements("Principal")[0]
+        assert e.fin == datetime(2026, 12, 9, 1, 0)
+        r = post("/agenda/modifier", {"chemin": "Principal", "ligne": e.ligne, "ancien_titre": "Soirée",
+                                      "agenda": "Principal", "titre": "Vacances", "date": "2026-12-20",
+                                      "date_fin": "2026-12-27", "journee": True, "description": "mer"})
+        assert r["ok"] and r["date"] == "2026-12-20", r
+        e = ag.elements("Principal")[0]
+        assert (e.titre, e.journee, e.fin, e.description) == ("Vacances", True, datetime(2026, 12, 28), "mer")
+        r = post("/agenda/modifier", {"chemin": "Principal", "ligne": e.ligne, "ancien_titre": "Vacances",
+                                      "agenda": "Principal", "titre": "x", "date": "2026-12-20",
+                                      "date_fin": "2026-12-19", "journee": True})
+        assert not r["ok"]
     finally:
         s.shutdown()
         s.server_close()

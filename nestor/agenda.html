@@ -71,7 +71,13 @@
   .bande.suite-apres { margin-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
   .heures { z-index: 1; pointer-events: none; min-height: 0; overflow: hidden; padding: 0 .3rem .2rem;
             display: flex; flex-direction: column; gap: 2px; }
-  .ev { font-size: .82rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ev { font-size: .82rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        pointer-events: auto; cursor: pointer; border-radius: .25rem; padding: 0 .15rem; }
+  .ev:hover { background: var(--surface-2); }
+  .numero { pointer-events: auto; cursor: pointer; }
+  .plus { pointer-events: auto; cursor: pointer; }
+  .detail.cliquable { cursor: pointer; }
+  .detail.cliquable:hover { background: #2c2f34; }
   .ev .pastille { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%;
                   margin-right: .3rem; vertical-align: .05rem; }
   .ev .h { color: var(--text-secondary); }
@@ -93,7 +99,31 @@
   .detail .actions button { min-height: 2rem; font-size: .85rem; padding: 0 .6rem; }
   .vide { color: var(--text-secondary); margin: .4rem 0 1rem; }
 
-  #vue-formulaire { max-width: 60rem; }
+  /* La fenêtre d'un rendez-vous (comme Google Agenda) : petite au départ, « Plus d'options »
+     montre la date de fin, le lieu, la description et l'agenda. */
+  #voile { position: fixed; inset: 0; background: rgba(0, 0, 0, .55); z-index: 10;
+           display: flex; align-items: center; justify-content: center; padding: 1rem; }
+  #fenetre { background: var(--surface-1); border: 2px solid var(--border); border-radius: .9rem;
+             width: min(40rem, 100%); max-height: 100%; overflow-y: auto; padding: 1rem 1.2rem 1.1rem;
+             box-shadow: 0 10px 40px rgba(0, 0, 0, .6); }
+  #fenetre .icones { display: flex; justify-content: flex-end; gap: .5rem; margin-bottom: .4rem; }
+  #fenetre .icones button, #fenetre .icones a.bouton { min-height: 2.8rem; min-width: 2.8rem; }
+  .l-titre { font-size: 1.5rem; font-weight: 600; display: flex; align-items: center; gap: .7rem; }
+  .l-titre .carre { flex: none; width: 1.1rem; height: 1.1rem; border-radius: .25rem; }
+  .l-ligne { color: var(--text-secondary); margin: .35rem 0 0 1.8rem; white-space: pre-wrap; }
+  .l-ligne.texte { color: var(--text-primary); }
+  #f-titre { width: 100%; font-size: 1.4rem; border-width: 0 0 2px; border-radius: 0;
+             background: transparent; padding-left: .2rem; margin-bottom: .8rem; }
+  #f-description { font: inherit; color: var(--text-primary); background: var(--surface-0);
+                   border: 2px solid var(--border); border-radius: .5rem; padding: .4rem .7rem;
+                   width: 100%; min-height: 5rem; resize: vertical; }
+  #f-description:focus { outline: none; border-color: var(--accent); }
+  #f-lieu { width: 100%; }
+  .bas { display: flex; gap: .6rem; align-items: center; margin-top: .6rem; }
+  .bas .espace { flex: 1; }
+  .bas button { min-height: 3rem; padding: .2rem 1.1rem; }
+  button.principal { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .tiret { align-self: center; padding-bottom: .8rem; color: var(--text-secondary); }
   .champ { display: flex; flex-direction: column; gap: .2rem; margin: 0 0 .8rem; }
   .champ label { color: var(--text-secondary); }
   .rangee { display: flex; flex-wrap: wrap; gap: .8rem; align-items: flex-end; }
@@ -127,28 +157,45 @@
     <div id="jour-detail"></div>
   </section>
 
-  <section id="vue-formulaire" hidden>
-    <div class="champ"><label for="f-titre">Rendez-vous</label>
-      <input id="f-titre" type="text" maxlength="200" autocomplete="off"></div>
-    <div class="rangee">
-      <div class="champ"><label for="f-date">Jour</label><input id="f-date" type="date"></div>
-      <div class="champ"><label for="f-heure">Heure</label><input id="f-heure" type="time" value="10:00"></div>
-      <div class="champ"><label for="f-duree">Durée</label>
-        <select id="f-duree">
-          <option value="30">30 min</option><option value="60" selected>1 h</option>
-          <option value="90">1 h 30</option><option value="120">2 h</option>
-          <option value="180">3 h</option><option value="240">4 h</option>
-        </select></div>
-      <label class="champ coche"><input id="f-journee" type="checkbox"> Toute la journée</label>
+  <div id="voile" hidden>
+    <div id="fenetre" role="dialog" aria-modal="true">
+      <!-- Voir un rendez-vous ou une tâche -->
+      <div id="f-lecture">
+        <div class="icones" id="l-icones"></div>
+        <div class="l-titre"><span class="carre" id="l-carre"></span><span id="l-titre"></span></div>
+        <div class="l-ligne" id="l-quand"></div>
+        <div class="l-ligne texte" id="l-lieu"></div>
+        <div class="l-ligne texte" id="l-description"></div>
+        <div class="l-ligne" id="l-agenda"></div>
+      </div>
+      <!-- Ajouter ou modifier un rendez-vous -->
+      <div id="f-edition">
+        <input id="f-titre" type="text" maxlength="200" autocomplete="off" placeholder="Ajouter un titre">
+        <div class="rangee">
+          <div class="champ"><label for="f-date">Jour</label><input id="f-date" type="date"></div>
+          <div class="champ" id="c-heure"><label for="f-heure">De</label><input id="f-heure" type="time" value="10:00"></div>
+          <div class="champ" id="c-heure-fin"><label for="f-heure-fin">à</label><input id="f-heure-fin" type="time" value="11:00"></div>
+          <label class="champ coche"><input id="f-journee" type="checkbox"> Toute la journée</label>
+        </div>
+        <div id="f-options" hidden>
+          <div class="rangee">
+            <div class="champ"><label for="f-date-fin">Jusqu'au (plusieurs jours)</label><input id="f-date-fin" type="date"></div>
+            <div class="champ"><label for="f-agenda">Agenda</label><select id="f-agenda"></select></div>
+          </div>
+          <div class="champ"><label for="f-lieu">📍 Lieu</label>
+            <input id="f-lieu" type="text" maxlength="200" autocomplete="off"></div>
+          <div class="champ"><label for="f-description">Description</label>
+            <textarea id="f-description" maxlength="4000"></textarea></div>
+        </div>
+        <div class="bas">
+          <button id="f-plus">⋯ Plus d'options</button>
+          <span class="espace"></span>
+          <button id="annuler">✖ Annuler</button>
+          <button id="valider" class="principal">✔ Enregistrer</button>
+        </div>
+      </div>
     </div>
-    <div class="champ"><label for="f-lieu">Lieu (facultatif)</label>
-      <input id="f-lieu" type="text" maxlength="200" autocomplete="off"></div>
-    <div class="champ"><label for="f-agenda">Agenda</label><select id="f-agenda"></select></div>
-    <div class="ouinon">
-      <button id="valider">✔ Ajouter</button>
-      <button id="annuler">✖ Annuler</button>
-    </div>
-  </section>
+  </div>
 
   <section id="vue-question" hidden>
     <div class="question" id="question"></div>
@@ -166,7 +213,7 @@ const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", 
               "septembre", "octobre", "novembre", "décembre"];
 const JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
 const etat = { annee: 0, mois: 0, choisi: "", evenements: [], taches: [], agendas: [], signature: "",
-               vue: "agenda", aSupprimer: null };
+               vue: "agenda", aSupprimer: null, fenetre: null, edite: null, duree: 60 };
 
 const $ = (id) => document.getElementById(id);
 function el(balise, classe, texte) {
@@ -308,10 +355,13 @@ function dessinerSemaine(jours) {
     const case_ = el("button", classes.join(" "));
     case_.style.gridColumn = String(k + 1);
     case_.setAttribute("aria-label", `${d.getDate()} ${MOIS[d.getMonth()]}`);
-    case_.addEventListener("click", () => choisir(j));
+    case_.title = "Ajouter un rendez-vous ce jour-là";
+    case_.addEventListener("click", () => { choisir(j); nouveau(j); });
     const numero = el("span", "numero" + (d.getMonth() !== etat.mois ? " autre-mois" : "")
                                        + (j === aujourdhui ? " aujourdhui" : ""), String(d.getDate()));
     numero.style.gridColumn = String(k + 1);
+    numero.title = "Voir ce jour";
+    numero.addEventListener("click", () => choisir(j));
     // Rendez-vous à l'heure du jour.
     const heures = el("div", j < aujourdhui ? "heures passe" : "heures");
     heures.style.gridColumn = String(k + 1);
@@ -331,10 +381,17 @@ function dessinerSemaine(jours) {
       }
       ligne.append(el("span", "h", e.debut.slice(11, 16) + " "));
       ligne.append(document.createTextNode(e.titre));
+      ligne.title = e.titre;
+      ligne.addEventListener("click", () => { choisir(j); voir(e); });
       heures.append(ligne);
     }
     const autres = Math.max(0, evs.length - (evs.length > place ? place - 1 : place)) + cachees[k];
-    if (autres) heures.append(el("div", "plus", `+ ${autres} autre${autres > 1 ? "s" : ""}`));
+    if (autres) {
+      const plus = el("div", "plus", `+ ${autres} autre${autres > 1 ? "s" : ""}`);
+      plus.title = "Voir tout ce jour à droite";
+      plus.addEventListener("click", () => choisir(j));
+      heures.append(plus);
+    }
     semaine.append(case_, numero, heures);
   });
 
@@ -349,11 +406,12 @@ function dessinerSemaine(jours) {
     bande.style.gridColumn = `${b.a + 1} / ${b.z + 2}`;
     bande.style.gridRow = String(2 + b.n);
     bande.style.background = couleur(b.e);
-    // Un clic sur la bande choisit le jour sous le pointeur.
+    // Un clic sur la bande choisit le jour sous le pointeur et montre le rendez-vous.
     bande.addEventListener("click", (ev) => {
       const r = semaine.getBoundingClientRect();
       const k = Math.max(0, Math.min(6, Math.floor((ev.clientX - r.left) / (r.width / 7))));
       choisir(iso(jours[k]));
+      voir(b.e);
     });
     semaine.append(bande);
   }
@@ -368,22 +426,19 @@ function dessinerJour() {
   const taches = tachesDu(etat.choisi);
   if (!evs.length && !taches.length) zone.append(el("div", "vide", "Rien de prévu."));
   for (const e of evs) {
-    const bloc = el("div", "detail");
+    const bloc = el("div", "detail cliquable");
     bloc.style.borderLeftColor = couleur(e);
-    const quand = e.journee ? "Toute la journée"
-      : e.debut.slice(0, 10) === e.fin.slice(0, 10) ? `${heure(e.debut)} – ${heure(e.fin)}`
-      : `${e.debut.slice(8, 10)}/${e.debut.slice(5, 7)} ${heure(e.debut)} – ${e.fin.slice(8, 10)}/${e.fin.slice(5, 7)} ${heure(e.fin)}`;
-    bloc.append(el("div", "quand", quand), el("div", "titre", e.titre));
+    bloc.title = "Voir, modifier ou supprimer";
+    bloc.addEventListener("click", () => voir(e));
+    // Dans le détail du jour, le jour est déjà en titre : on ne garde que les heures.
+    const court = e.journee && dernierJour(e) === e.debut.slice(0, 10) ? "Toute la journée"
+      : !e.journee && e.debut.slice(0, 10) === e.fin.slice(0, 10) ? `${heure(e.debut)} – ${heure(e.fin)}`
+      : quandTexte(e);
+    bloc.append(el("div", "quand", court), el("div", "titre", e.titre));
     const info = [e.lieu ? "📍 " + e.lieu : "", e.description].filter(Boolean).join("\n");
     if (info) bloc.append(el("div", "plus-info", info));
     const actions = el("div", "actions");
     actions.append(el("span", "quand", e.agenda));
-    const a = etat.agendas.find((x) => x.chemin === e.chemin);
-    if (!(a && a.lecture_seule)) {
-      const b = el("button", null, "🗑 Supprimer");
-      b.addEventListener("click", () => demanderSuppression(e));
-      actions.append(b);
-    }
     bloc.append(actions);
     zone.append(bloc);
   }
@@ -399,10 +454,7 @@ function dessinerJour() {
     const boutons = el("div", "boutons");
     const fait = el("button", null, "✔ Fait");
     fait.title = "Cocher la tâche dans sa liste";
-    fait.addEventListener("click", async () => {
-      const r = await action("/notes/cocher", { chemin: t.chemin, ligne: t.ligne, texte: t.texte, fait: true });
-      if (r.ok) { message(`Tâche « ${titre} » faite.`, true); etat.signature = ""; relever(); }
-    });
+    fait.addEventListener("click", () => tacheFaite(t));
     const voir = el("a", "bouton", "📝 Voir la liste");
     voir.href = "/notes#" + encodeURIComponent(t.chemin);
     boutons.append(fait, voir);
@@ -442,36 +494,147 @@ function depuisAdresse() {
 function montrer(vue) {
   etat.vue = vue;
   $("vue-agenda").hidden = vue !== "agenda";
-  $("vue-formulaire").hidden = vue !== "formulaire";
   $("vue-question").hidden = vue !== "question";
   for (const b of document.querySelectorAll(".entete button, .entete a")) b.hidden = vue !== "agenda";
   if (vue === "agenda") { etat.signature = ""; relever(); releverGoogle(); }
 }
 
-// ------------------------------------------------------------------ ajouter / supprimer
-function formulaire() {
+// ------------------------------------------------------------------ la fenêtre d'un rendez-vous
+function quandTexte(e) {
+  const jj = (t) => `${JOURS[(jourDe(t).getDay() + 6) % 7]} ${Number(t.slice(8, 10))} ${MOIS[Number(t.slice(5, 7)) - 1]}`;
+  if (e.journee) {
+    const dernier = dernierJour(e);
+    return dernier === e.debut.slice(0, 10) ? `${jj(e.debut)} · toute la journée`
+      : `Du ${jj(e.debut)} au ${jj(dernier)} · toute la journée`;
+  }
+  if (e.debut.slice(0, 10) === e.fin.slice(0, 10)) return `${jj(e.debut)} · ${heure(e.debut)} – ${heure(e.fin)}`;
+  return `${jj(e.debut)} ${heure(e.debut)} – ${jj(e.fin)} ${heure(e.fin)}`;
+}
+function ouvrirFenetre(mode) {
+  etat.fenetre = mode;
+  $("f-lecture").hidden = mode !== "lecture";
+  $("f-edition").hidden = mode !== "edition";
+  $("voile").hidden = false;
+}
+function fermer() {
+  etat.fenetre = null; etat.edite = null;
+  $("voile").hidden = true;
+}
+function bouton(texte, titre, quoi) {
+  const b = el("button", null, texte);
+  if (titre) { b.title = titre; b.setAttribute("aria-label", titre); }
+  b.addEventListener("click", quoi);
+  return b;
+}
+// Voir un rendez-vous (ou une tâche) : modifier, supprimer, fermer.
+function voir(e) {
   message("");
-  $("f-titre").value = ""; $("f-lieu").value = "";
-  $("f-date").value = etat.choisi;
-  $("f-journee").checked = false;
-  majJournee();
+  const icones = $("l-icones");
+  icones.replaceChildren();
+  if (e.tache) {
+    const t = e.tache;
+    $("l-carre").style.background = "var(--text-secondary)";
+    $("l-titre").textContent = e.titre;
+    $("l-quand").textContent = `☐ Tâche · rappel ${quandTexte({ debut: t.rappel, fin: t.rappel }).replace(/ – .*/, "")}`;
+    $("l-lieu").textContent = "";
+    $("l-description").textContent = t.texte.split("\n").slice(1).join("\n");
+    $("l-agenda").textContent = "📝 " + t.liste;
+    const voirListe = el("a", "bouton", "📝 Voir la liste");
+    voirListe.href = "/notes#" + encodeURIComponent(t.chemin);
+    icones.append(bouton("✔ Fait", "Cocher la tâche dans sa liste", () => { fermer(); tacheFaite(t); }),
+                  voirListe, bouton("✖", "Fermer", fermer));
+  } else {
+    const a = etat.agendas.find((x) => x.chemin === e.chemin);
+    $("l-carre").style.background = couleur(e);
+    $("l-titre").textContent = e.titre;
+    $("l-quand").textContent = quandTexte(e);
+    $("l-lieu").textContent = e.lieu ? "📍 " + e.lieu : "";
+    $("l-description").textContent = e.description || "";
+    $("l-agenda").textContent = "📅 " + e.agenda + (a && a.lecture_seule ? " (modifiable seulement dans Google)" : "");
+    if (!(a && a.lecture_seule)) {
+      icones.append(bouton("✏ Modifier", "Modifier ce rendez-vous", () => modifier(e)),
+                    bouton("🗑 Supprimer", "Supprimer ce rendez-vous", () => { fermer(); demanderSuppression(e); }));
+    }
+    icones.append(bouton("✖", "Fermer", fermer));
+  }
+  ouvrirFenetre("lecture");
+}
+async function tacheFaite(t) {
+  const r = await action("/notes/cocher", { chemin: t.chemin, ligne: t.ligne, texte: t.texte, fait: true });
+  if (r.ok) { message(`Tâche « ${t.texte.split("\n")[0]} » faite.`, true); etat.signature = ""; relever(); }
+}
+function remplirAgendas(choisi) {
   const choix = $("f-agenda");
-  choix.replaceChildren(...etat.agendas.filter((a) => !a.lecture_seule).map((a) => {
+  const modifiables = etat.agendas.filter((a) => !a.lecture_seule);
+  choix.replaceChildren(...modifiables.map((a) => {
     const o = el("option", null, a.nom); o.value = a.chemin; return o; }));
-  $("titre").textContent = "Nouveau rendez-vous";
-  montrer("formulaire");
+  const defaut = modifiables.find((a) => a.chemin === choisi) || modifiables.find((a) => a.chemin === "Principal");
+  if (defaut) choix.value = defaut.chemin;
+}
+const minutes = (h) => { const [a, b] = h.split(":").map(Number); return a * 60 + b; };
+const enHeure = (m) => `${deux(Math.floor(((m % 1440) + 1440) % 1440 / 60))}:${deux(((m % 60) + 60) % 60)}`;
+function options(montrer) {
+  $("f-options").hidden = !montrer;
+  $("f-plus").hidden = montrer;
+}
+// Nouveau rendez-vous : la fenêtre courte (titre, jour, heures) ; « Plus d'options » pour le reste.
+function nouveau(jour) {
+  message("");
+  etat.edite = null;
+  $("f-titre").value = ""; $("f-lieu").value = ""; $("f-description").value = "";
+  $("f-date").value = jour || etat.choisi; $("f-date-fin").value = "";
+  $("f-journee").checked = false;
+  $("f-heure").value = "10:00"; $("f-heure-fin").value = "11:00"; etat.duree = 60;
+  remplirAgendas("");
+  majJournee();
+  options(false);
+  ouvrirFenetre("edition");
+  $("f-titre").focus();
+}
+function modifier(e) {
+  etat.edite = e;
+  $("f-titre").value = e.titre;
+  $("f-lieu").value = e.lieu || ""; $("f-description").value = e.description || "";
+  $("f-date").value = e.debut.slice(0, 10);
+  $("f-journee").checked = e.journee;
+  if (e.journee) {
+    $("f-heure").value = "10:00"; $("f-heure-fin").value = "11:00"; etat.duree = 60;
+    $("f-date-fin").value = dernierJour(e) > e.debut.slice(0, 10) ? dernierJour(e) : "";
+  } else {
+    $("f-heure").value = e.debut.slice(11, 16); $("f-heure-fin").value = e.fin.slice(11, 16);
+    $("f-date-fin").value = e.fin.slice(0, 10) > e.debut.slice(0, 10) ? e.fin.slice(0, 10) : "";
+    etat.duree = Math.round((new Date(e.fin) - new Date(e.debut)) / 60000);
+  }
+  remplirAgendas(e.chemin);
+  majJournee();
+  options(Boolean(e.lieu || e.description || $("f-date-fin").value));
+  ouvrirFenetre("edition");
   $("f-titre").focus();
 }
 function majJournee() {
   const j = $("f-journee").checked;
-  $("f-heure").disabled = j; $("f-duree").disabled = j;
+  $("c-heure").hidden = j; $("c-heure-fin").hidden = j;
+}
+// Changer l'heure de début garde la durée (comme Google).
+function heureChangee() {
+  $("f-heure-fin").value = enHeure(minutes($("f-heure").value || "10:00") + etat.duree);
+}
+function heureFinChangee() {
+  let d = minutes($("f-heure-fin").value || "11:00") - minutes($("f-heure").value || "10:00");
+  if (d <= 0 && !$("f-date-fin").value) d += 1440;
+  if (d > 0) etat.duree = d;
 }
 async function valider() {
-  const r = await action("/agenda/ajouter", {
+  const e = etat.edite;
+  const fin = $("f-date-fin").value;
+  const corps = {
     agenda: $("f-agenda").value, titre: $("f-titre").value, date: $("f-date").value,
-    heure: $("f-heure").value, duree: Number($("f-duree").value), journee: $("f-journee").checked,
-    lieu: $("f-lieu").value });
-  if (r.ok) { montrer("agenda"); choisir($("f-date").value); message(r.reponse, true); }
+    date_fin: fin && fin > $("f-date").value ? fin : "",
+    heure: $("f-heure").value, heure_fin: $("f-heure-fin").value, journee: $("f-journee").checked,
+    lieu: $("f-lieu").value, description: $("f-description").value };
+  if (e) Object.assign(corps, { chemin: e.chemin, ligne: e.ligne, ancien_titre: e.titre });
+  const r = await action(e ? "/agenda/modifier" : "/agenda/ajouter", corps);
+  if (r.ok) { fermer(); choisir(r.date || $("f-date").value); message(r.reponse, true); }
 }
 function demanderSuppression(e) {
   etat.aSupprimer = e;
@@ -531,11 +694,16 @@ async function clicGoogle() {
 $("precedent").addEventListener("click", () => changerMois(-1));
 $("suivant").addEventListener("click", () => changerMois(1));
 $("aujourdhui").addEventListener("click", () => choisir(iso(new Date())));
-$("bouton-ajouter").addEventListener("click", formulaire);
+$("bouton-ajouter").addEventListener("click", () => nouveau(etat.choisi));
 $("f-journee").addEventListener("change", majJournee);
+$("f-heure").addEventListener("change", heureChangee);
+$("f-heure-fin").addEventListener("change", heureFinChangee);
+$("f-plus").addEventListener("click", () => options(true));
 $("valider").addEventListener("click", valider);
-$("annuler").addEventListener("click", () => { message(""); montrer("agenda"); });
+$("annuler").addEventListener("click", () => { message(""); fermer(); });
 $("f-titre").addEventListener("keydown", (ev) => { if (ev.key === "Enter") valider(); });
+// Un clic à côté ferme la fenêtre d'un rendez-vous vu (pas celle qu'on remplit : rien ne se perd).
+$("voile").addEventListener("click", (ev) => { if (ev.target === $("voile") && etat.fenetre === "lecture") fermer(); });
 $("oui").addEventListener("click", supprimer);
 $("non").addEventListener("click", () => { message("Annulé : rien n'a changé.", true); montrer("agenda"); });
 $("plus-petit").addEventListener("click", () => taille(-1));
@@ -544,6 +712,7 @@ $("bouton-google").addEventListener("click", clicGoogle);
 window.addEventListener("resize", ajusterHauteur);
 window.addEventListener("hashchange", depuisAdresse);
 document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape" && etat.fenetre) { fermer(); return; }
   if (ev.key === "Escape" && etat.vue !== "agenda") { message(""); montrer("agenda"); }
 });
 taille(0);

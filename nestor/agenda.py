@@ -208,8 +208,9 @@ class Agenda:
         return sorted(out, key=lambda e: (e.debut, not e.journee, e.titre.casefold()))
 
     # ------------------------------------------------------------ écriture
-    def ajouter(self, chemin: str, titre: str, debut: datetime, fin: datetime | None = None,
-                journee: bool = False, lieu: str = "", description: str = "") -> Evenement:
+    def _nouveau(self, chemin: str, titre: str, debut: datetime, fin: datetime | None,
+                 journee: bool, lieu: str, description: str) -> Evenement:
+        """Vérifie et met en forme un rendez-vous (pas encore écrit)."""
         titre = re.sub(r"\s+", " ", str(titre or "")).strip(" .")
         if not titre:
             raise RefusNote("Il faut un nom pour le rendez-vous.")
@@ -224,12 +225,45 @@ class Agenda:
                 fin = debut + timedelta(days=1)
         else:
             fin = fin if fin and fin > debut else debut + DUREE_PAR_DEFAUT
+        description = "\n".join(l.rstrip() for l in str(description or "").strip().splitlines())
+        return Evenement(titre[0].upper() + titre[1:], debut, fin, journee,
+                         re.sub(r"\s+", " ", str(lieu or "")).strip(), description)
+
+    def ajouter(self, chemin: str, titre: str, debut: datetime, fin: datetime | None = None,
+                journee: bool = False, lieu: str = "", description: str = "") -> Evenement:
+        ev = self._nouveau(chemin, titre, debut, fin, journee, lieu, description)
         with self._verrou:
             f, entete, fl, evenements = self._lire(chemin)
-            ev = Evenement(titre[0].upper() + titre[1:], debut, fin, journee, lieu.strip(),
-                           description.strip(), chemin=f.stem)
+            ev.chemin = f.stem
             self._ecrire(f, entete, fl, evenements + [ev])
         log.info("Rendez-vous ajouté : %s %s", ev.titre, ev.debut)
+        return ev
+
+    def modifier(self, chemin: str, ligne: int, ancien_titre: str, vers: str, titre: str,
+                 debut: datetime, fin: datetime | None = None, journee: bool = False,
+                 lieu: str = "", description: str = "") -> Evenement:
+        """Modifie un rendez-vous (repéré par sa ligne et son titre) ; `vers` : son agenda,
+        le même ou un autre (il y est alors déplacé, et recréé dans l'agenda Google voulu)."""
+        if chemin in self.lecture_seule:
+            raise RefusNote(f"L'agenda « {chemin} » ne peut être modifié que dans Google.")
+        ev = self._nouveau(vers or chemin, titre, debut, fin, journee, lieu, description)
+        with self._verrou:
+            f, entete, fl, evenements = self._lire(chemin)
+            ancien = next((e for e in evenements if e.ligne == int(ligne)
+                           and e.titre == str(ancien_titre or "").strip()), None)
+            if ancien is None:
+                raise RefusNote("L'agenda a changé entre-temps : rien n'a été modifié.")
+            if not vers or vers == chemin:
+                ev.gid, ev.chemin = ancien.gid, f.stem
+                evenements[evenements.index(ancien)] = ev
+                self._ecrire(f, entete, fl, evenements)
+            else:
+                f2, entete2, fl2, evenements2 = self._lire(vers)
+                ev.chemin = f2.stem
+                self._ecrire(f2, entete2, fl2, evenements2 + [ev])
+                evenements.remove(ancien)
+                self._ecrire(f, entete, fl, evenements)
+        log.info("Rendez-vous modifié : %s %s", ev.titre, ev.debut)
         return ev
 
     def supprimer(self, chemin: str, ligne: int, titre: str) -> Evenement:

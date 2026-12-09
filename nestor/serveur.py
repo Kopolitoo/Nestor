@@ -99,6 +99,27 @@ CSP_PAGE = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-i
 DUREE_MAX_S = 400 * 86400
 
 
+def _quand_rdv(corps: dict) -> tuple[datetime, datetime | None, bool]:
+    """Début, fin et « toute la journée » d'un rendez-vous envoyé par la page de l'agenda :
+    date, heure, date_fin (facultative), heure_fin (ou duree en minutes), journee."""
+    jour = date.fromisoformat(str(corps.get("date") or ""))
+    jour_fin = date.fromisoformat(str(corps.get("date_fin") or jour.isoformat()))
+    if jour_fin < jour:
+        raise RefusNote("La fin est avant le début.")
+    if corps.get("journee") is True:
+        return datetime.combine(jour, dtime(0)), datetime.combine(jour_fin + timedelta(days=1), dtime(0)), True
+    debut = datetime.combine(jour, dtime.fromisoformat(str(corps.get("heure") or "")))
+    if corps.get("heure_fin"):
+        fin = datetime.combine(jour_fin, dtime.fromisoformat(str(corps["heure_fin"])))
+        if fin <= debut and jour_fin == jour:
+            fin += timedelta(days=1)                # 23 h – 1 h : finit le lendemain
+        if fin <= debut:
+            raise RefusNote("La fin est avant le début.")
+    else:
+        fin = debut + timedelta(minutes=max(5, min(24 * 60, int(corps.get("duree") or 60))))
+    return debut, fin, False
+
+
 def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                   reglages: Reglages | None = None,
                   carnet: Carnet | None = None,
@@ -373,19 +394,22 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                                   for t in carnet.rappels() if d0 <= t["rappel"] < d1]
                     return self._json(200, {"ok": True, "taches": taches, "evenements": [
                         e.en_dict() for e in agenda.evenements(debut, fin)]})
-                if methode == "POST" and p == ["agenda", "ajouter"]:
-                    jour = date.fromisoformat(str(corps.get("date") or ""))
-                    journee = corps.get("journee") is True
-                    if journee:
-                        debut, fin = datetime.combine(jour, dtime(0)), None
+                if methode == "POST" and p in (["agenda", "ajouter"], ["agenda", "modifier"]):
+                    debut, fin, journee = _quand_rdv(corps)
+                    champs = dict(titre=corps.get("titre"), debut=debut, fin=fin, journee=journee,
+                                  lieu=str(corps.get("lieu") or ""),
+                                  description=str(corps.get("description") or ""))
+                    vers = str(corps.get("agenda") or "Principal")
+                    if p[1] == "ajouter":
+                        ev = agenda.ajouter(vers, **champs)
+                        fait = "ajouté"
                     else:
-                        debut = datetime.combine(jour, dtime.fromisoformat(str(corps.get("heure") or "")))
-                        fin = debut + timedelta(minutes=max(5, min(24 * 60, int(corps.get("duree") or 60))))
-                    ev = agenda.ajouter(str(corps.get("agenda") or "Principal"), corps.get("titre"),
-                                        debut, fin, journee, str(corps.get("lieu") or ""))
+                        ev = agenda.modifier(str(corps.get("chemin") or ""), int(corps.get("ligne")),
+                                             str(corps.get("ancien_titre") or ""), vers, **champs)
+                        fait = "modifié"
                     quand = "toute la journée" if journee else f"à {ev.debut:%H:%M}"
-                    return self._json(200, {"ok": True, "reponse":
-                                            f"« {ev.titre} » ajouté le {ev.debut:%d/%m} {quand}."})
+                    return self._json(200, {"ok": True, "date": f"{ev.debut:%Y-%m-%d}", "reponse":
+                                            f"« {ev.titre} » {fait} le {ev.debut:%d/%m} {quand}."})
                 if methode == "POST" and p == ["agenda", "supprimer"]:
                     ev = agenda.supprimer(str(corps.get("chemin") or ""), int(corps.get("ligne")),
                                           str(corps.get("titre") or ""))

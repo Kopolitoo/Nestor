@@ -305,8 +305,9 @@ Fait :
    protections, édition des appareils.~~ D'autres marques et protocoles un jour.
 
 17. ~~Agenda local (page du mois, voix, rappel 1 h avant), synchronisé dans les deux sens
-    avec tous les agendas Google, facultatif.~~ Plus tard : déplacer / annuler un
-    rendez-vous à la voix, le modifier sur la page.
+    avec tous les agendas Google, facultatif.~~ Page : ~~clic dans un jour pour ajouter,
+    clic sur un rendez-vous pour le voir, le modifier (fenêtre, « Plus d'options ») ou le
+    supprimer~~. Plus tard : déplacer / annuler un rendez-vous à la voix.
 
 À faire (assistant) — d'après les notes de l'utilisateur (`Projets/Nestor`, 06/12/2026) :
 18. ~~**Modifier un élément** (texte, rappel) et le **déplacer vers une autre liste** :
