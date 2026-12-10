@@ -93,8 +93,15 @@ class ApiTaches:
             if not jeton:
                 return out
 
-    def inserer(self, liste_id: str, corps: dict) -> dict:
-        return self._appel("POST", f"/lists/{liste_id}/tasks", json=corps)
+    def inserer(self, liste_id: str, corps: dict, parent: str | None = None) -> dict:
+        """`parent` : identifiant de la tâche dont c'est une sous-tâche."""
+        return self._appel("POST", f"/lists/{liste_id}/tasks", json=corps,
+                           params={"parent": parent} if parent else None)
+
+    def rattacher(self, liste_id: str, tache_id: str, parent: str | None) -> dict:
+        """Met une tâche sous une autre (sous-tâche) ou au premier niveau (parent None)."""
+        return self._appel("POST", f"/lists/{liste_id}/tasks/{tache_id}/move",
+                           params={"parent": parent} if parent else None)
 
     def modifier(self, liste_id: str, tache_id: str, corps: dict) -> dict:
         return self._appel("PATCH", f"/lists/{liste_id}/tasks/{tache_id}", json=corps)
@@ -107,17 +114,23 @@ class ApiTaches:
 
 
 # ---------------------------------------------------------------- conversions
-def etat_note(e) -> dict:
-    """Une note de Nestor, vue comme Google la verrait."""
+def etat_note(e, parent: str | None = None) -> dict:
+    """Une note de Nestor, vue comme Google la verrait ; `parent` : gid de sa tâche."""
     titre, _, notes = e.texte.partition("\n")
-    return {"titre": titre, "notes": notes, "fait": e.fait,
-            "jour": e.rappel.strftime("%Y-%m-%d") if e.rappel else None}
+    d = {"titre": titre, "notes": notes, "fait": e.fait,
+         "jour": e.rappel.strftime("%Y-%m-%d") if e.rappel else None}
+    if parent:                      # absent sinon : les instantanés d'avant restent égaux
+        d["parent"] = parent
+    return d
 
 
 def etat_google(t: dict) -> dict:
-    return {"titre": (t.get("title") or "").strip(), "notes": (t.get("notes") or "").strip(),
-            "fait": t.get("status") == "completed",
-            "jour": (t.get("due") or "")[:10] or None}
+    d = {"titre": (t.get("title") or "").strip(), "notes": (t.get("notes") or "").strip(),
+         "fait": t.get("status") == "completed",
+         "jour": (t.get("due") or "")[:10] or None}
+    if t.get("parent"):
+        d["parent"] = t["parent"]
+    return d
 
 
 def corps_google(etat: dict) -> dict:
@@ -151,16 +164,20 @@ def synchroniser_liste(carnet: Carnet, chemin: str, api: ApiTaches, liste_id: st
     modifs: dict[str, dict | None] = {}
     identifiants: list[tuple[int, str, str]] = []
     vus: set[str] = set()
+    gid_ligne = {e.ligne: e.gid for e in locales if e.gid}  # complété au fil des envois
 
     def envoyer(e, etat):
-        t = api.inserer(liste_id, {k: v for k, v in corps_google(etat).items() if v is not None})
+        corps = {k: v for k, v in corps_google(etat).items() if v is not None}
+        # Une sous-tâche : sous sa tâche (envoyée juste avant si elle est nouvelle).
+        t = api.inserer(liste_id, corps, **({"parent": etat["parent"]} if etat.get("parent") else {}))
         identifiants.append((e.ligne, e.texte, t["id"]))
+        gid_ligne[e.ligne] = t["id"]
         nouvel[t["id"]] = etat
         vus.add(t["id"])
         compte["vers_google"] += 1
 
     for e in locales:
-        L = etat_note(e)
+        L = etat_note(e, gid_ligne.get(e.parent) if e.parent is not None else None)
         if not e.gid or e.gid in vus:
             envoyer(e, L)
             continue
@@ -177,11 +194,14 @@ def synchroniser_liste(carnet: Carnet, chemin: str, api: ApiTaches, liste_id: st
         if L == G:
             nouvel[e.gid] = L
         elif S is not None and L == S:              # changée dans Google seulement
-            modifs[e.gid] = vers_note(G, e.rappel)
+            modifs[e.gid] = {**vers_note(G, e.rappel), "parent": G.get("parent")}
             nouvel[e.gid] = G
             compte["depuis_google"] += 1
         else:                                       # changée ici (ou des deux côtés) : ici gagne
-            api.modifier(liste_id, e.gid, corps_google(L))
+            if L.get("parent") != G.get("parent"):
+                api.rattacher(liste_id, e.gid, L.get("parent"))
+            if {k: v for k, v in L.items() if k != "parent"} != {k: v for k, v in G.items() if k != "parent"}:
+                api.modifier(liste_id, e.gid, corps_google(L))
             nouvel[e.gid] = L
             compte["vers_google"] += 1
 
@@ -196,7 +216,7 @@ def synchroniser_liste(carnet: Carnet, chemin: str, api: ApiTaches, liste_id: st
             G = etat_google(T)
             if (not G["titre"] and not G["notes"]) or G["fait"]:
                 continue        # vide (en cours de saisie) ou déjà terminée : pas d'archives ici
-            nouveaux.append({**vers_note(G), "gid": gid})
+            nouveaux.append({**vers_note(G), "gid": gid, "parent": G.get("parent")})
             nouvel[gid] = G
             compte["depuis_google"] += 1
 

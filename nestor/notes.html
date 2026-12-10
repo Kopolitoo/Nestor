@@ -89,6 +89,15 @@
                       color: var(--text-secondary); font-size: .9em; }
   #elements .rappel.passe { color: #f0a040; }
   #elements .prio { flex: none; margin-left: .6rem; }
+  /* Sous-tâches : décalées sous leur tâche ; la tâche montre où elles en sont. */
+  #elements .rangee-el.sous { margin-left: 2.4rem; }
+  #elements .rangee-el.sous > button:first-child { min-height: 2rem; padding-top: .25rem; padding-bottom: .25rem; }
+  #elements .progres { flex: none; margin-left: auto; padding-left: 1rem; white-space: nowrap;
+                       color: var(--text-secondary); font-size: .9em; display: flex; align-items: center; gap: .4rem; }
+  #elements .progres .jauge { width: 3.5rem; height: .45rem; border-radius: .3rem; background: var(--surface-2);
+                              overflow: hidden; display: inline-block; border: 1px solid var(--border); }
+  #elements .progres .jauge span { display: block; height: 100%; background: var(--vert, #3fb950); }
+  #elements .progres + .prio, #elements .progres + .rappel { margin-left: .4rem; }
   #elements .prio + .rappel { margin-left: .4rem; }
   #elements .libelle + .rappel, #elements .libelle + .prio { margin-left: auto; }
   .tri { display: inline-flex; gap: .3rem; align-items: center; }
@@ -241,6 +250,16 @@
       <button id="el-deplacer">↪ Déplacer vers…</button>
       <button id="el-supprimer">🗑 Supprimer</button>
       <button id="el-annuler">✖ Annuler</button>
+    </div>
+    <h2 id="el-titre-sous">Sous-tâches</h2>
+    <div class="barre">
+      <input type="text" id="el-sous" maxlength="4000" autocomplete="off"
+             placeholder="Nouvelle sous-tâche (dictée ou clavier)" aria-label="Nouvelle sous-tâche">
+      <button id="el-ajouter-sous">➕ Ajouter la sous-tâche</button>
+    </div>
+    <div class="barre actions-el">
+      <button id="el-devenir-sous" hidden></button>
+      <button id="el-sortir" hidden>← Redevenir une tâche</button>
     </div>
     <div class="barre actions-el">
       <button id="el-monter">▲ Monter</button>
@@ -497,6 +516,10 @@ function basculerRanger() {
   etat.signature = ""; dessiner();
 }
 
+// Les éléments du même niveau que e, et les sous-tâches d'une tâche.
+const freres = (e) => etat.liste.elements.filter((x) => x.parent === e.parent);
+const sousTaches = (e) => etat.liste.elements.filter((x) => x.parent === e.ligne);
+
 function dessinerListe() {
   const l = etat.liste;
   $("colonne-liste").hidden = !l;
@@ -514,12 +537,15 @@ function dessinerListe() {
   if (!l.elements.length) {
     zone.append(el("div", "vide", "Liste vide. Écrivez ou dictez une note ci-dessous."));
   }
-  // La première moitié à gauche, la suite à droite (lues comme un journal).
+  // La première moitié à gauche, la suite à droite (lues comme un journal) ; une tâche
+  // reste dans la même colonne que ses sous-tâches.
   const moitie = Math.ceil(l.elements.length / 2);
   const colonnes = l.elements.length > 1 ? [el("div", "colonne-el"), el("div", "colonne-el")]
                                          : [el("div", "colonne-el")];
   zone.append(...colonnes);
+  let colonne = 0;
   for (const e of l.elements) {
+    if (e.parent === undefined && colonnes.length > 1 && l.elements.indexOf(e) >= moitie) colonne = 1;
     const classes = [e.fait ? "fait" : "", e.texte.includes("\n") ? "" : "simple"].join(" ").trim();
     const b = el("button", classes || null);
     b.setAttribute("aria-pressed", e.fait ? "true" : "false");
@@ -529,20 +555,31 @@ function dessinerListe() {
       pr.title = e.priorite === "haute" ? "Priorité haute" : "Priorité basse";
       b.append(pr);
     }
+    if (e.sous) {
+      const [faites, total] = e.sous;
+      const p = el("span", "progres");
+      const jauge = el("span", "jauge"), plein = el("span");
+      plein.style.width = Math.round(100 * faites / total) + "%";
+      jauge.append(plein);
+      p.append(jauge, document.createTextNode(`${faites}/${total}`));
+      p.title = `${faites} sous-tâche${faites > 1 ? "s" : ""} faite${faites > 1 ? "s" : ""} sur ${total}`;
+      b.append(p);
+    }
     if (e.rappel) b.append(etiquetteRappel(e));
     b.addEventListener("click", () => cocher(e));
     const plus = el("button", "plus-el", "⋯");
     plus.setAttribute("aria-label", "Modifier, déplacer ou supprimer");
     plus.title = "Modifier, déplacer ou supprimer";
     plus.addEventListener("click", () => ouvrirElement(e));
-    const rangee = el("div", "rangee-el");
+    const rangee = el("div", e.parent === undefined ? "rangee-el" : "rangee-el sous");
     rangee.append(b, plus);
-    const index = l.elements.indexOf(e);
+    // Glisser : se range parmi les éléments du même niveau (tâches, ou sous-tâches d'une tâche).
+    const index = freres(e).indexOf(e);
     b.draggable = true;
     b.addEventListener("dragstart", (ev) => glisser(ev, { type: "element", element: e, chemin: l.chemin }));
-    cibler(rangee, (g) => g.type === "element" && g.element !== e,
+    cibler(rangee, (g) => g.type === "element" && g.element !== e && g.element.parent === e.parent,
            (g) => placer(g.element, index));
-    colonnes[colonnes.length > 1 && index >= moitie ? 1 : 0].append(rangee);
+    colonnes[colonne].append(rangee);
   }
 }
 
@@ -670,10 +707,13 @@ function demander(question, detail, surOui) {
 
 function demanderVider() {
   message("");
-  const faits = etat.liste.elements.filter((e) => e.fait);
+  // Une tâche cochée part avec ses sous-tâches.
+  const lignesFaites = new Set(etat.liste.elements.filter((e) => e.fait && e.parent === undefined).map((e) => e.ligne));
+  const faits = etat.liste.elements.filter((e) => e.fait || lignesFaites.has(e.parent));
   const n = faits.length;
   demander(`Retirer ${n} élément${n > 1 ? "s" : ""} coché${n > 1 ? "s" : ""} de « ${etat.liste.nom} » ?`,
-           faits.map((e) => "✓ " + e.texte.replace(/\n/g, "\n   ")).join("\n"), vider);
+           faits.map((e) => (e.parent !== undefined ? "   " : "") + (e.fait ? "✓ " : "◦ ")
+                      + e.texte.replace(/\n/g, "\n   ")).join("\n"), vider);
 }
 
 // ------------------------------------------------------------------ importer une liste collée
@@ -767,8 +807,17 @@ async function bougerElement(sens) {
 function ouvrirElement(e) {
   message("");
   etat.element = { chemin: etat.liste.chemin, ligne: e.ligne, texte: e.texte,
-                   index: etat.liste.elements.indexOf(e), total: etat.liste.elements.length };
+                   index: freres(e).indexOf(e), total: freres(e).length };
   majPlace();
+  // Sous-tâches : en ajouter (à la tâche) ; devenir sous-tâche de la tâche au-dessus ; en sortir.
+  const tache = e.parent === undefined ? e : etat.liste.elements.find((x) => x.ligne === e.parent);
+  const nomTache = tache.texte.split("\n")[0];
+  $("el-titre-sous").textContent = e.parent === undefined ? "Sous-tâches" : `Sous-tâches de « ${nomTache} »`;
+  $("el-sous").value = "";
+  const dessus = etat.liste.elements.filter((x) => x.parent === undefined && x.ligne < e.ligne).pop();
+  $("el-devenir-sous").hidden = !(e.parent === undefined && !e.sous && dessus);
+  if (dessus) $("el-devenir-sous").textContent = `→ Sous-tâche de « ${dessus.texte.split("\n")[0]} »`;
+  $("el-sortir").hidden = e.parent === undefined;
   $("titre").textContent = etat.liste.nom;
   $("el-texte").value = e.texte;
   etat.element.priorite = e.priorite || "";
@@ -815,6 +864,21 @@ async function enregistrerElement() {
   if (r.ok) { montrer("notes"); message("Modifié.", true); }
 }
 
+async function ajouterSousTache() {
+  const nouveau = $("el-sous").value.trim();
+  if (!nouveau) { $("el-sous").focus(); return; }
+  const x = etat.element;
+  $("el-sous").value = "";                    // vidé tout de suite : on peut dicter la suivante
+  const r = await action("/notes/sous-tache", { chemin: x.chemin, ligne: x.ligne, texte: x.texte, nouveau });
+  if (!r.ok && !$("el-sous").value) $("el-sous").value = nouveau;
+  $("el-sous").focus();
+}
+async function imbriquer(sous) {
+  const x = etat.element;
+  const r = await action("/notes/imbriquer", { chemin: x.chemin, ligne: x.ligne, texte: x.texte, sous });
+  if (r.ok) { montrer("notes"); message(r.reponse, true); }
+}
+
 function choisirDestination() {
   const zone = $("destinations");
   zone.replaceChildren();
@@ -851,7 +915,12 @@ async function deplacerElement(x) {
 
 function demanderSuppression() {
   const e = etat.element;
-  demander(`Supprimer cet élément de « ${etat.liste.nom} » ?`, e.texte, async () => {
+  const x = etat.liste.elements.find((y) => y.ligne === e.ligne);
+  const sous = x ? sousTaches(x) : [];
+  const question = sous.length ? `Supprimer cette tâche et ses ${sous.length} sous-tâche${sous.length > 1 ? "s" : ""} ?`
+                               : `Supprimer cet élément de « ${etat.liste.nom} » ?`;
+  const detail = e.texte + sous.map((y) => "\n   " + (y.fait ? "✓ " : "◦ ") + y.texte.split("\n")[0]).join("");
+  demander(question, detail, async () => {
     montrer("notes");
     await action("/notes/supprimer", e);
     relever();
@@ -1018,6 +1087,10 @@ $("el-deplacer").addEventListener("click", choisirDestination);
 $("el-supprimer").addEventListener("click", demanderSuppression);
 $("el-annuler").addEventListener("click", () => { message(""); montrer("notes"); });
 $("el-monter").addEventListener("click", () => bougerElement(-1));
+$("el-ajouter-sous").addEventListener("click", ajouterSousTache);
+$("el-sous").addEventListener("keydown", (ev) => { if (ev.key === "Enter") ajouterSousTache(); });
+$("el-devenir-sous").addEventListener("click", () => imbriquer(true));
+$("el-sortir").addEventListener("click", () => imbriquer(false));
 $("el-descendre").addEventListener("click", () => bougerElement(1));
 $("bouton-ranger").addEventListener("click", basculerRanger);
 $("bouton-importer").addEventListener("click", ouvrirImport);

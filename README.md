@@ -370,8 +370,11 @@ Ajouté d'après les notes `Projets/Nestor` (09/12/2026), par ordre de priorité
     devient celle du mercredi). Après une modification, un déplacement ou une suppression,
     « ↩ Annuler » remet l'agenda comme avant (s'il n'a pas changé depuis). Les séries de
     Google arrivent entières (les anciennes copies d'occurrences sont remplacées).
-32. **Sous-tâches** imbriquées dans une tâche, avec un indicateur de progression (Google
-    Tasks connaît les sous-tâches).
+32. ~~**Sous-tâches**~~ : dans l'écran ⋯ d'une tâche, « ➕ Ajouter la sous-tâche », « → Sous-tâche
+    de … » (celle au-dessus) et « ← Redevenir une tâche ». Elles sont décalées sous leur tâche,
+    qui montre une jauge (1/3). Un seul niveau, comme Google Tasks (synchronisées dans les deux
+    sens). Une tâche cochée coche ses sous-tâches ; elle se range, se trie, se déplace et se
+    supprime avec elles. Dans le fichier : `  - [ ] …` sous la tâche.
 33. **Pièce jointe** à une note : un fichier copié dans `Documents\Nestor`, ouvert d'un clic,
     retiré si besoin.
 

@@ -38,6 +38,9 @@ Adresses (réponses en JSON) :
        /notes/supprimer {chemin, ligne, texte},
        /notes/modifier {chemin, ligne, texte, nouveau, rappel?} (rappel : date dite, « » = retiré),
        /notes/rappel {chemin, ligne, texte, rappel: "AAAA-MM-JJTHH:MM" | ""} (glisser dans l'agenda),
+       /notes/sous-tache {chemin, ligne, texte, nouveau, rappel?} (ajoute une sous-tâche),
+       /notes/imbriquer {chemin, ligne, texte, sous} (sous : devient sous-tâche de la tâche
+       au-dessus ; sinon redevient une tâche),
        /notes/deplacer {chemin, ligne, texte, vers}, /notes/priorite {chemin, ligne, texte,
        priorite: "haute"|"basse"|""}, /notes/trier {chemin, ordre: faits_en_bas|date|priorite},
        /notes/placer {chemin, ligne, texte, index},
@@ -313,6 +316,20 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                     r = carnet.definir_rappel(chemin, int(corps.get("ligne")), corps.get("texte"), rappel)
                     quand = f"le {rappel:%d/%m} à {rappel:%H:%M}" if rappel else "sans rappel"
                     return self._json(200, {"ok": True, "reponse": f"« {r['texte'].splitlines()[0]} » {quand}.", **r})
+                if p == ["notes", "sous-tache"]:
+                    dit = str(corps.get("rappel") or "").strip()
+                    rappel = dates.comprendre(dit) if dit else None
+                    if dit and rappel is None:
+                        return self._json(200, {"ok": False, "reponse": "Date du rappel non comprise."})
+                    r = carnet.ajouter_sous_tache(chemin, int(corps.get("ligne")), corps.get("texte"),
+                                                  str(corps.get("nouveau") or ""), rappel)
+                    return self._json(200, {"ok": True, "reponse":
+                                            f"Sous-tâche ajoutée à « {r['tache']} ».", **r})
+                if p == ["notes", "imbriquer"]:
+                    sous = corps.get("sous") is True
+                    r = carnet.imbriquer(chemin, int(corps.get("ligne")), corps.get("texte"), sous)
+                    return self._json(200, {"ok": True, "reponse": f"Sous-tâche de « {r['tache']} »."
+                                            if sous else "Redevenue une tâche.", **r})
                 if p == ["notes", "priorite"]:
                     r = carnet.definir_priorite(chemin, int(corps.get("ligne")), corps.get("texte"),
                                                 str(corps.get("priorite") or ""))

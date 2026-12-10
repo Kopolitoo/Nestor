@@ -32,6 +32,13 @@ Priorité (notation du module Tasks d'Obsidian), avant le rappel : « ⏫ » hau
 rien = normale. Elle reste dans Nestor (Google Tasks n'a pas de priorité).
 
     - [ ] Payer le loyer ⏫ ⏰ 2026-12-05 09:00
+
+Sous-tâches : les éléments décalés de deux espaces sous une tâche (un seul niveau, comme
+Google Tasks). Une tâche et ses sous-tâches se déplacent, se trient et se suppriment ensemble.
+
+    - [ ] Préparer le déménagement
+      - [x] Réserver le camion
+      - [ ] Cartons
 """
 
 from __future__ import annotations
@@ -197,6 +204,10 @@ class Element:
     rappel: datetime | None = None
     gid: str | None = None      # identifiant de la tâche Google (synchronisation)
     priorite: str = ""          # "haute", "basse" ou "" (normale)
+    retrait: str = ""           # le début de la ligne (espaces)
+    parent: int | None = None   # sous-tâche : ligne de sa tâche
+    bout: int = -1              # dernière ligne de l'élément ET de ses sous-tâches
+    sous: tuple[int, int] = (0, 0)  # tâche : (sous-tâches faites, sous-tâches)
 
     def en_dict(self) -> dict:
         d = {"ligne": self.ligne, "texte": self.texte, "fait": self.fait}
@@ -204,6 +215,10 @@ class Element:
             d["priorite"] = self.priorite
         if self.rappel is not None:
             d["rappel"] = self.rappel.strftime(FORMAT_RAPPEL)
+        if self.parent is not None:
+            d["parent"] = self.parent
+        if self.sous[1]:
+            d["sous"] = list(self.sous)
         return d
 
 
@@ -289,9 +304,28 @@ class Carnet:
                 morceaux.append(suite.group(1).strip())
                 j += 1
             elements.append(Element(i, "\n".join(morceaux), m.group(2) != " ", j - 1, rappel,
-                                    gid, priorite))
+                                    gid, priorite, m.group(1)))
             i = j
+        # Sous-tâches : décalées sous une tâche (un seul niveau, comme Google Tasks).
+        tache = None
+        for e in elements:
+            e.bout = e.fin
+            if len(e.retrait.expandtabs(2)) >= 2 and tache is not None:
+                e.parent = tache.ligne
+                tache.bout = e.fin
+                faites, total = tache.sous
+                tache.sous = (faites + e.fait, total + 1)
+            else:
+                tache = e
         return elements
+
+    @staticmethod
+    def _freres(elements: list[Element], e: Element) -> list[Element]:
+        """Les éléments du même niveau : les tâches, ou les sous-tâches de la même tâche."""
+        return [x for x in elements if x.parent == e.parent]
+
+    def _bloc_de(self, e: Element, retrait: str, gid: str | None = None) -> list[str]:
+        return self._bloc(e.texte, e.fait, retrait, e.rappel, gid, e.priorite)
 
     @staticmethod
     def _bloc(texte: str, fait: bool, retrait: str = "",
@@ -443,8 +477,9 @@ class Carnet:
         lignes = [f"*{l['nom']}*"]
         for e in elements:
             premiere, *suite = e["texte"].split("\n")
-            lignes.append(f"✓ ~{premiere}~" if e["fait"] else f"• {premiere}")
-            lignes += [f"   {x}" for x in suite]
+            decale = "   " if "parent" in e else ""         # sous-tâche
+            lignes.append(decale + (f"✓ ~{premiere}~" if e["fait"] else f"{'◦' if decale else '•'} {premiere}"))
+            lignes += [f"{decale}   {x}" for x in suite]
         return {"chemin": l["chemin"], "nom": l["nom"], "texte": "\n".join(lignes),
                 "nombre": len(elements)}
 
@@ -542,8 +577,10 @@ class Carnet:
     def appliquer_synchro(self, chemin: str, modifs: dict, nouveaux: list[dict],
                           identifiants: list[tuple[int, str, str]]) -> None:
         """Ce que la synchronisation change ici, en une seule écriture :
-        - modifs : {gid: None (supprimé) ou {texte, fait, rappel}} ;
-        - nouveaux : [{texte, fait, rappel, gid}] ajoutés à la fin ;
+        - modifs : {gid: None (supprimé) ou {texte, fait, rappel, parent?}} (parent : gid de
+          sa tâche, None = plus une sous-tâche) ;
+        - nouveaux : [{texte, fait, rappel, gid, parent?}] ajoutés à la fin (une sous-tâche :
+          sous sa tâche) ;
         - identifiants : [(ligne, texte, gid)] à noter sur les éléments envoyés à Google.
         Le fichier est relu sous le verrou : une modification faite entre-temps est gardée."""
         if not (modifs or nouveaux or identifiants):
@@ -572,21 +609,63 @@ class Carnet:
                 else:
                     continue
                 lignes[e.ligne:e.fin + 1] = bloc
-            if nouveaux:
+            # Sous-tâche passée sous une autre tâche (ou plus sous aucune) dans Google.
+            for gid, m in modifs.items():
+                if m is not None and "parent" in m:
+                    self._rattacher(lignes, gid, m["parent"])
+            haut = [n for n in nouveaux if not n.get("parent")]
+            if haut:
                 restants = self._elements(lignes)
                 if restants:
-                    position = restants[-1].fin + 1
+                    position = restants[-1].bout + 1
                 else:
                     while lignes and not lignes[-1].strip():
                         lignes.pop()
                     lignes.append("")
                     position = len(lignes)
-                bloc = [l for n in nouveaux
+                bloc = [l for n in haut
                         for l in self._bloc(n["texte"], n["fait"], "", n.get("rappel"), n["gid"])]
                 lignes[position:position] = bloc
+            for n in nouveaux:
+                if not n.get("parent"):
+                    continue
+                elements = self._elements(lignes)
+                tache = next((x for x in elements if x.gid == n["parent"] and x.parent is None), None)
+                if tache is not None:
+                    position, retrait = tache.bout + 1, tache.retrait + "  "
+                else:                               # tâche inconnue ici : à la fin
+                    position, retrait = (elements[-1].bout + 1 if elements else len(lignes)), ""
+                lignes[position:position] = self._bloc(n["texte"], n["fait"], retrait,
+                                                       n.get("rappel"), n["gid"])
             if lignes and lignes[-1] != "":
                 lignes.append("")
             self._ecrire_lignes(f, lignes, fin)
+
+    def _rattacher(self, lignes: list[str], gid: str, parent: str | None) -> None:
+        """Met l'élément `gid` sous la tâche `parent` (gid), ou au premier niveau (None)."""
+        elements = self._elements(lignes)
+        e = next((x for x in elements if x.gid == gid), None)
+        if e is None:
+            return
+        actuel = next((x.gid for x in elements if x.ligne == e.parent), None) \
+            if e.parent is not None else None
+        if actuel == parent:
+            return
+        n = e.fin + 1 - e.ligne
+        if parent:
+            tache = next((x for x in elements if x.gid == parent and x.parent is None), None)
+            if tache is None or tache is e or e.sous[1]:
+                return                              # inconnue ici, ou plus d'un niveau
+            bloc = self._bloc_de(e, tache.retrait + "  ", e.gid)
+            position = tache.bout + 1
+        else:
+            ancienne = next(x for x in elements if x.ligne == e.parent)
+            bloc = self._bloc_de(e, ancienne.retrait, e.gid)
+            position = ancienne.bout + 1
+        del lignes[e.ligne:e.fin + 1]
+        if e.ligne < position:
+            position -= n
+        lignes[position:position] = bloc
 
     def _element(self, lignes: list[str], ligne: int, texte: str) -> Element:
         for e in self._elements(lignes):
@@ -599,8 +678,12 @@ class Carnet:
             f = self._fichier(chemin)
             lignes, fin = self._lire_lignes(f)
             e = self._element(lignes, int(ligne), texte)
-            m = _ELEMENT.match(lignes[e.ligne])
-            lignes[e.ligne] = f"{m.group(1)}- [{'x' if fait else ' '}] {m.group(3).strip()}"
+            cocher = [e]
+            if fait:        # comme Google Tasks : une tâche faite, ses sous-tâches aussi
+                cocher += [x for x in self._elements(lignes) if x.parent == e.ligne]
+            for x in cocher:
+                m = _ELEMENT.match(lignes[x.ligne])
+                lignes[x.ligne] = f"{m.group(1)}- [{'x' if fait else ' '}] {m.group(3).strip()}"
             self._ecrire_lignes(f, lignes, fin)
         return {"ligne": e.ligne, "texte": e.texte, "fait": bool(fait)}
 
@@ -645,12 +728,13 @@ class Carnet:
                     lignes_c.pop()
                 lignes_c.append("")
                 position = len(lignes_c)
-            lignes_c[position:position] = self._bloc(e.texte, e.fait, "", e.rappel,
-                                                     priorite=e.priorite)
+            enfants = [x for x in self._elements(lignes) if x.parent == e.ligne]
+            lignes_c[position:position] = self._bloc_de(e, "") + \
+                [l for x in enfants for l in self._bloc_de(x, "  ")]
             if lignes_c[-1] != "":
                 lignes_c.append("")
             self._ecrire_lignes(cible, lignes_c, fin_c)
-            del lignes[e.ligne:e.fin + 1]
+            del lignes[e.ligne:e.bout + 1]
             self._ecrire_lignes(f, lignes, fin)
         log.info("Élément déplacé : %s -> %s", self._chemin(f), self._chemin(cible))
         return {"texte": e.texte, "vers": self._chemin(cible), "nom": cible.stem, "ligne": position}
@@ -689,21 +773,71 @@ class Carnet:
         log.info("Import dans %s : %d ajoutés, %d déjà présents", self._chemin(f), n, ignores)
         return {"chemin": self._chemin(f), "nom": f.stem, "ajoutes": n, "ignores": ignores}
 
-    def placer(self, chemin: str, ligne: int, texte: str, index: int) -> dict:
-        """Met un élément à la place `index` (0 = premier) parmi les éléments de la liste."""
+    def ajouter_sous_tache(self, chemin: str, ligne: int, texte: str, nouveau: str,
+                           rappel: datetime | None = None) -> dict:
+        """Ajoute une sous-tâche à la fin de celles d'une tâche (à une sous-tâche : à sa tâche)."""
+        nouveau = _nettoyer_texte(nouveau)
         with self._verrou:
             f = self._fichier(chemin)
             lignes, fin = self._lire_lignes(f)
             e = self._element(lignes, int(ligne), texte)
-            autres = [x for x in self._elements(lignes) if x.ligne != e.ligne]
+            elements = self._elements(lignes)
+            tache = next(x for x in elements if x.ligne == e.parent) if e.parent is not None else e
+            position = tache.bout + 1
+            lignes[position:position] = self._bloc(nouveau, False, tache.retrait + "  ", rappel)
+            self._ecrire_lignes(f, lignes, fin)
+        return {"chemin": self._chemin(f), "nom": f.stem, "texte": nouveau, "ligne": position,
+                "tache": tache.texte.split("\n")[0]}
+
+    def imbriquer(self, chemin: str, ligne: int, texte: str, sous: bool) -> dict:
+        """sous=True : l'élément devient une sous-tâche de la tâche au-dessus ;
+        sous=False : la sous-tâche redevient une tâche (juste après la sienne)."""
+        with self._verrou:
+            f = self._fichier(chemin)
+            lignes, fin = self._lire_lignes(f)
+            e = self._element(lignes, int(ligne), texte)
+            elements = self._elements(lignes)
+            if sous:
+                if e.parent is not None:
+                    raise RefusNote("C'est déjà une sous-tâche.")
+                if e.sous[1]:
+                    raise RefusNote("Elle a déjà des sous-tâches : un seul niveau, comme Google Tasks.")
+                avant = [x for x in elements if x.parent is None and x.ligne < e.ligne]
+                if not avant:
+                    raise RefusNote("Il n'y a pas de tâche au-dessus.")
+                tache = avant[-1]
+                bloc = self._bloc_de(e, tache.retrait + "  ", e.gid)
+                del lignes[e.ligne:e.fin + 1]
+                position = tache.bout + 1           # avant e : pas décalé par la suppression
+                nom = tache.texte.split("\n")[0]
+            else:
+                if e.parent is None:
+                    raise RefusNote("Ce n'est pas une sous-tâche.")
+                tache = next(x for x in elements if x.ligne == e.parent)
+                bloc = self._bloc_de(e, tache.retrait, e.gid)
+                del lignes[e.ligne:e.fin + 1]
+                position = tache.bout + 1 - (e.fin + 1 - e.ligne)
+                nom = ""
+            lignes[position:position] = bloc
+            self._ecrire_lignes(f, lignes, fin)
+        return {"ligne": position, "texte": e.texte, "tache": nom}
+
+    def placer(self, chemin: str, ligne: int, texte: str, index: int) -> dict:
+        """Met un élément à la place `index` (0 = premier) parmi ceux de son niveau (les tâches,
+        ou les sous-tâches de sa tâche) ; une tâche bouge avec ses sous-tâches."""
+        with self._verrou:
+            f = self._fichier(chemin)
+            lignes, fin = self._lire_lignes(f)
+            e = self._element(lignes, int(ligne), texte)
+            autres = [x for x in self._freres(self._elements(lignes), e) if x.ligne != e.ligne]
             index = max(0, min(len(autres), int(index)))
-            bloc = lignes[e.ligne:e.fin + 1]
+            bloc = lignes[e.ligne:e.bout + 1]
             if not autres:
                 return {"ligne": e.ligne, "index": 0, "total": 1}
-            position = autres[index].ligne if index < len(autres) else autres[-1].fin + 1
+            position = autres[index].ligne if index < len(autres) else autres[-1].bout + 1
             if position > e.ligne:
                 position -= len(bloc)
-            del lignes[e.ligne:e.fin + 1]
+            del lignes[e.ligne:e.bout + 1]
             lignes[position:position] = bloc
             self._ecrire_lignes(f, lignes, fin)
         return {"ligne": position, "index": index, "total": len(autres) + 1}
@@ -713,21 +847,22 @@ class Carnet:
             f = self._fichier(chemin)
             lignes, fin = self._lire_lignes(f)
             e = self._element(lignes, int(ligne), texte)
-            del lignes[e.ligne:e.fin + 1]
+            del lignes[e.ligne:e.bout + 1]          # avec ses sous-tâches
             self._ecrire_lignes(f, lignes, fin)
-        return {"texte": e.texte}
+        return {"texte": e.texte, "sous": e.sous[1]}
 
     def vider_faits(self, chemin: str) -> int:
         """Retire tous les éléments cochés ; renvoie leur nombre."""
         with self._verrou:
             f = self._fichier(chemin)
             lignes, fin = self._lire_lignes(f)
-            faits = [e for e in self._elements(lignes) if e.fait]
-            retirer = {i for e in faits for i in range(e.ligne, e.fin + 1)}
+            elements = self._elements(lignes)
+            faits = [e for e in elements if e.fait]
+            retirer = {i for e in faits for i in range(e.ligne, e.bout + 1)}   # avec ses sous-tâches
             if faits:
                 lignes = [l for i, l in enumerate(lignes) if i not in retirer]
                 self._ecrire_lignes(f, lignes, fin)
-        return len(faits)
+        return sum(1 for e in elements if e.ligne in retirer)
 
     @staticmethod
     def _ordonner(suite: list[Element], ordre: str, inverse: bool) -> list[Element]:
@@ -775,9 +910,13 @@ class Carnet:
             f = self._fichier(chemin)
             lignes, fin = self._lire_lignes(f)
             elements = self._elements(lignes)
-            suites: list[list[Element]] = []
+            enfants: dict[int, list[Element]] = {}
             for e in elements:
-                if suites and suites[-1][-1].fin + 1 == e.ligne:
+                if e.parent is not None:
+                    enfants.setdefault(e.parent, []).append(e)
+            suites: list[list[Element]] = []
+            for e in (x for x in elements if x.parent is None):
+                if suites and suites[-1][-1].bout + 1 == e.ligne:
                     suites[-1].append(e)
                 else:
                     suites.append([e])
@@ -785,8 +924,14 @@ class Carnet:
             for suite in reversed(suites):          # de la fin : les numéros restent justes
                 triee = self._ordonner(suite, ordre, inverse)
                 deplaces += sum(a is not b for a, b in zip(suite, triee))
-                bloc = [l for e in triee for l in lignes[e.ligne:e.fin + 1]]
-                lignes[suite[0].ligne:suite[-1].fin + 1] = bloc
+                bloc = []
+                for e in triee:                     # chaque tâche, puis ses sous-tâches triées
+                    bloc += lignes[e.ligne:e.fin + 1]
+                    sous = enfants.get(e.ligne, [])
+                    sous_triees = self._ordonner(sous, ordre, inverse)
+                    deplaces += sum(a is not b for a, b in zip(sous, sous_triees))
+                    bloc += [l for x in sous_triees for l in lignes[x.ligne:x.fin + 1]]
+                lignes[suite[0].ligne:suite[-1].bout + 1] = bloc
             if deplaces:
                 self._ecrire_lignes(f, lignes, fin)
         return deplaces
