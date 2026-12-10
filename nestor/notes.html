@@ -111,7 +111,22 @@
   .ouinon { display: flex; justify-content: space-between; gap: 2.5rem; max-width: 70rem; margin: 0 auto; }
   .ouinon button { min-width: 12rem; min-height: 5rem; font-size: 1.5rem; }
   #vue-formulaire { max-width: 70rem; }
-  #vue-element { max-width: 70rem; }
+  #vue-element { display: grid; grid-template-columns: minmax(0, 70rem) minmax(22rem, 1fr);
+                 gap: 2rem; align-items: start; }
+  @media (max-width: 1100px) { #vue-element { grid-template-columns: 1fr; } }
+  .el-droite { background: var(--surface-1); border: 2px solid var(--border); border-radius: .7rem;
+               padding: .2rem 1rem .6rem; }
+  .el-droite #el-sous { flex: 1; min-width: 10rem; }
+  #el-liste-sous { display: flex; flex-direction: column; gap: .35rem; margin: .4rem 0 .6rem; }
+  .ligne-sous { display: flex; gap: .35rem; align-items: stretch; }
+  .ligne-sous button { min-height: 2.8rem; }
+  .ligne-sous .coche-sous { flex: none; width: 3rem; padding: 0; justify-content: center; font-size: 1.2rem; }
+  .ligne-sous .nom-sous { flex: 1; min-width: 0; justify-content: flex-start; text-align: left;
+                          white-space: pre-wrap; overflow-wrap: anywhere; }
+  .ligne-sous.fait .nom-sous { color: var(--text-secondary); text-decoration: line-through; }
+  .ligne-sous.ici .nom-sous { border-color: var(--accent); }
+  .el-droite .vide { margin: .4rem 0; }
+  #el-ouvrir-tache { width: 100%; justify-content: flex-start; margin: .2rem 0 .3rem; }
   #vue-import { max-width: 80rem; }
   #imp-texte { width: 100%; min-height: 10rem; }
   #imp-apercu { font: inherit; white-space: pre-wrap; background: var(--surface-1);
@@ -232,6 +247,7 @@
   </section>
 
   <section id="vue-element" hidden>
+   <div class="el-gauche">
     <h2>Texte (la première ligne sert de titre)</h2>
     <textarea id="el-texte" maxlength="4000" aria-label="Texte de l'élément"></textarea>
     <h2>Priorité</h2>
@@ -251,16 +267,6 @@
       <button id="el-supprimer">🗑 Supprimer</button>
       <button id="el-annuler">✖ Annuler</button>
     </div>
-    <h2 id="el-titre-sous">Sous-tâches</h2>
-    <div class="barre">
-      <input type="text" id="el-sous" maxlength="4000" autocomplete="off"
-             placeholder="Nouvelle sous-tâche (dictée ou clavier)" aria-label="Nouvelle sous-tâche">
-      <button id="el-ajouter-sous">➕ Ajouter la sous-tâche</button>
-    </div>
-    <div class="barre actions-el">
-      <button id="el-devenir-sous" hidden></button>
-      <button id="el-sortir" hidden>← Redevenir une tâche</button>
-    </div>
     <div class="barre actions-el">
       <button id="el-monter">▲ Monter</button>
       <button id="el-descendre">▼ Descendre</button>
@@ -270,6 +276,22 @@
       <h2>Déplacer vers quelle liste ?</h2>
       <div class="destinations" id="destinations"></div>
     </div>
+   </div>
+   <!-- À droite : les sous-tâches de la tâche (ou de la tâche de cette sous-tâche). -->
+   <aside class="el-droite">
+    <h2 id="el-titre-sous">Sous-tâches</h2>
+    <button id="el-ouvrir-tache" hidden></button>
+    <div id="el-liste-sous"></div>
+    <div class="barre">
+      <input type="text" id="el-sous" maxlength="4000" autocomplete="off"
+             placeholder="Nouvelle sous-tâche (dictée ou clavier)" aria-label="Nouvelle sous-tâche">
+      <button id="el-ajouter-sous">➕ Ajouter</button>
+    </div>
+    <div class="barre actions-el">
+      <button id="el-devenir-sous" hidden></button>
+      <button id="el-sortir" hidden>← Redevenir une tâche</button>
+    </div>
+   </aside>
   </section>
 
   <section id="vue-formulaire" hidden>
@@ -818,6 +840,8 @@ function ouvrirElement(e) {
   $("el-devenir-sous").hidden = !(e.parent === undefined && !e.sous && dessus);
   if (dessus) $("el-devenir-sous").textContent = `→ Sous-tâche de « ${dessus.texte.split("\n")[0]} »`;
   $("el-sortir").hidden = e.parent === undefined;
+  etat.tacheOuverte = tache.ligne;
+  dessinerSousTaches();
   $("titre").textContent = etat.liste.nom;
   $("el-texte").value = e.texte;
   etat.element.priorite = e.priorite || "";
@@ -864,6 +888,56 @@ async function enregistrerElement() {
   if (r.ok) { montrer("notes"); message("Modifié.", true); }
 }
 
+// Le panneau de droite : les sous-tâches de la tâche ouverte (ou de la tâche de la sous-tâche
+// ouverte, mise en évidence). Cocher d'un clic sur la case ; ouvrir avec le texte.
+function dessinerSousTaches() {
+  const x = etat.element;
+  const tache = etat.liste.elements.find((y) => y.ligne === etat.tacheOuverte);
+  const zone = $("el-liste-sous");
+  zone.replaceChildren();
+  if (!tache) return;
+  const sous = sousTaches(tache);
+  const ici = x.ligne !== tache.ligne;
+  const nom = tache.texte.split("\n")[0];
+  const faites = sous.filter((y) => y.fait).length;
+  $("el-titre-sous").textContent = (ici ? `Sous-tâches de « ${nom} »` : "Sous-tâches")
+    + (sous.length ? ` — ${faites}/${sous.length}` : "");
+  $("el-ouvrir-tache").hidden = !ici;
+  $("el-ouvrir-tache").textContent = `↑ Ouvrir la tâche « ${nom} »`;
+  if (!sous.length) zone.append(el("div", "vide", "Aucune sous-tâche pour l'instant."));
+  for (const y of sous) {
+    const ligne = el("div", "ligne-sous" + (y.fait ? " fait" : "") + (y.ligne === x.ligne ? " ici" : ""));
+    const c = el("button", "coche-sous", y.fait ? "☑" : "☐");
+    c.title = y.fait ? "Décocher" : "Cocher";
+    c.setAttribute("aria-label", (y.fait ? "Décocher " : "Cocher ") + y.texte.split("\n")[0]);
+    c.addEventListener("click", () => cocherSousTache(y));
+    const n = el("button", "nom-sous", y.texte);
+    n.title = "Ouvrir cette sous-tâche";
+    n.addEventListener("click", () => ouvrirAutre(y));
+    ligne.append(c, n);
+    zone.append(ligne);
+  }
+}
+// Relit la liste (la page reste sur l'écran de l'élément) et redessine le panneau.
+async function rafraichirSousTaches() {
+  try {
+    const l = await lire("/notes/liste?chemin=" + encodeURIComponent(etat.element.chemin));
+    if (l.ok) { etat.liste = l; dessinerSousTaches(); }
+  } catch (e) { message("Nestor ne répond pas.", false); }
+}
+async function cocherSousTache(y) {
+  const r = await action("/notes/cocher", { chemin: etat.liste.chemin, ligne: y.ligne, texte: y.texte, fait: !y.fait });
+  if (r.ok) rafraichirSousTaches();
+}
+// Ouvrir une autre sous-tâche (ou la tâche) : pas si le texte en cours a été changé.
+function ouvrirAutre(y) {
+  if ($("el-texte").value !== etat.element.texte) {
+    message("Le texte a changé : « ✔ Enregistrer » ou « ✖ Annuler » d'abord.", false);
+    return;
+  }
+  ouvrirElement(y);
+}
+
 async function ajouterSousTache() {
   const nouveau = $("el-sous").value.trim();
   if (!nouveau) { $("el-sous").focus(); return; }
@@ -871,6 +945,7 @@ async function ajouterSousTache() {
   $("el-sous").value = "";                    // vidé tout de suite : on peut dicter la suivante
   const r = await action("/notes/sous-tache", { chemin: x.chemin, ligne: x.ligne, texte: x.texte, nouveau });
   if (!r.ok && !$("el-sous").value) $("el-sous").value = nouveau;
+  if (r.ok) rafraichirSousTaches();
   $("el-sous").focus();
 }
 async function imbriquer(sous) {
@@ -1091,6 +1166,10 @@ $("el-ajouter-sous").addEventListener("click", ajouterSousTache);
 $("el-sous").addEventListener("keydown", (ev) => { if (ev.key === "Enter") ajouterSousTache(); });
 $("el-devenir-sous").addEventListener("click", () => imbriquer(true));
 $("el-sortir").addEventListener("click", () => imbriquer(false));
+$("el-ouvrir-tache").addEventListener("click", () => {
+  const t = etat.liste.elements.find((y) => y.ligne === etat.tacheOuverte);
+  if (t) ouvrirAutre(t);
+});
 $("el-descendre").addEventListener("click", () => bougerElement(1));
 $("bouton-ranger").addEventListener("click", basculerRanger);
 $("bouton-importer").addEventListener("click", ouvrirImport);

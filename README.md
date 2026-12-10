@@ -370,7 +370,8 @@ Ajouté d'après les notes `Projets/Nestor` (09/12/2026), par ordre de priorité
     devient celle du mercredi). Après une modification, un déplacement ou une suppression,
     « ↩ Annuler » remet l'agenda comme avant (s'il n'a pas changé depuis). Les séries de
     Google arrivent entières (les anciennes copies d'occurrences sont remplacées).
-32. ~~**Sous-tâches**~~ : dans l'écran ⋯ d'une tâche, « ➕ Ajouter la sous-tâche », « → Sous-tâche
+32. ~~**Sous-tâches**~~ : dans l'écran ⋯ d'une tâche, à droite, la liste de ses sous-tâches (cocher,
+    ouvrir), « ➕ Ajouter », « → Sous-tâche
     de … » (celle au-dessus) et « ← Redevenir une tâche ». Elles sont décalées sous leur tâche,
     qui montre une jauge (1/3). Un seul niveau, comme Google Tasks (synchronisées dans les deux
     sens). Une tâche cochée coche ses sous-tâches ; elle se range, se trie, se déplace et se
