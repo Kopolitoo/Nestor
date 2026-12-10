@@ -653,7 +653,7 @@ class Carnet:
             del lignes[e.ligne:e.fin + 1]
             self._ecrire_lignes(f, lignes, fin)
         log.info("Élément déplacé : %s -> %s", self._chemin(f), self._chemin(cible))
-        return {"texte": e.texte, "vers": self._chemin(cible), "nom": cible.stem}
+        return {"texte": e.texte, "vers": self._chemin(cible), "nom": cible.stem, "ligne": position}
 
     def importer(self, chemin: str, elements: list[tuple[str, bool]],
                  sans_doublons: bool = True) -> dict:

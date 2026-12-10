@@ -317,7 +317,8 @@ Fait :
 20. ~~**Réordonner** les éléments d'une liste (▲ ▼ dans l'écran ⋯), et les listes / groupes
     de la colonne (bouton ⇅ Ranger) ; glisser-déposer à la souris. Ordre des listes gardé
     dans `Notes\.ordre.json` (alphabétique par défaut).~~ Éléments sur deux colonnes
-    indépendantes.
+    indépendantes. Un élément glissé sur une autre liste de la colonne y est déplacé (à la
+    fin), avec « ↩ Annuler ».
 21. ~~**Importer une liste** reçue par message (bouton 📥 Importer) : coller le texte, une
     ligne = un élément ; puces, numéros, cases, « ✓ ~fait~ », préfixes des messages WhatsApp
     et format de partage de Nestor reconnus ; aperçu, nouvelle liste ou liste ouverte,

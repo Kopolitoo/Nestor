@@ -462,3 +462,16 @@ def test_changer_le_rappel_depuis_l_agenda(serveur):
     assert [t["rappel"] for t in carnet.rappels()] == [datetime(2026, 12, 23, 9, 0)]
     code, r = appel(port, "POST", "/notes/rappel", dict(corps, rappel="mardi"))
     assert not r["ok"]
+
+
+def test_deplacer_puis_remettre(carnet):
+    carnet.ajouter("Courses", "du lait")
+    carnet.ajouter("Courses", "du pain")
+    carnet.ajouter("Perso", "écrire")
+    e = carnet.lire("Courses")["elements"][0]
+    r = carnet.deplacer("Courses", e["ligne"], e["texte"], "Perso")
+    # La page glisse l'élément sur une autre liste, puis « Annuler » le remet avec cette ligne.
+    assert carnet.lire("Perso")["elements"][-1]["ligne"] == r["ligne"]
+    carnet.deplacer(r["vers"], r["ligne"], r["texte"], "Courses")
+    assert [x["texte"] for x in carnet.lire("Courses")["elements"]] == ["du pain", "du lait"]
+    assert [x["texte"] for x in carnet.lire("Perso")["elements"]] == ["écrire"]

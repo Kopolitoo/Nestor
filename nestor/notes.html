@@ -41,6 +41,7 @@
   .message { min-height: 1.4rem; margin: .2rem 0; color: var(--text-secondary); }
   .message.ok { color: var(--vert); }
   .message.erreur { color: var(--orange); }
+  .message button { min-height: 2rem; height: 2rem; margin: -.3rem 0 -.3rem .8rem; font-size: .95rem; }
   input[type=text], textarea {
     font: inherit; color: var(--text-primary); background: var(--surface-1);
     border: 2px solid var(--border); border-radius: .5rem; min-height: 2.5rem; padding: .3rem .7rem;
@@ -409,8 +410,11 @@ function dessinerListes() {
     rangee.append(b);
     if (etat.ranger) rangee.append(fleche("▲", "Monter " + x.nom, () => bougerListe(x, -1)),
                                    fleche("▼", "Descendre " + x.nom, () => bougerListe(x, 1)));
-    cibler(rangee, (g) => g.type === "liste" && g.liste.groupe === x.groupe && g.liste.chemin !== x.chemin,
-           (g) => poserListe(g.liste, x));
+    // Une liste se range parmi celles de son groupe ; un élément glissé sur une autre liste
+    // y est déplacé.
+    cibler(rangee, (g) => (g.type === "liste" && g.liste.groupe === x.groupe && g.liste.chemin !== x.chemin)
+                          || (g.type === "element" && g.chemin !== x.chemin),
+           (g) => g.type === "element" ? glisserVersListe(g, x) : poserListe(g.liste, x));
     zone.append(rangee);
   }
 }
@@ -535,7 +539,7 @@ function dessinerListe() {
     rangee.append(b, plus);
     const index = l.elements.indexOf(e);
     b.draggable = true;
-    b.addEventListener("dragstart", (ev) => glisser(ev, { type: "element", element: e }));
+    b.addEventListener("dragstart", (ev) => glisser(ev, { type: "element", element: e, chemin: l.chemin }));
     cibler(rangee, (g) => g.type === "element" && g.element !== e,
            (g) => placer(g.element, index));
     colonnes[colonnes.length > 1 && index >= moitie ? 1 : 0].append(rangee);
@@ -821,6 +825,23 @@ function choisirDestination() {
     zone.append(b);
   }
   $("zone-destinations").hidden = false;
+}
+
+// Élément glissé sur une autre liste (à gauche) : il y est déplacé, à la fin ; « ↩ Annuler ».
+async function glisserVersListe(g, x) {
+  const depart = etat.listes.find((y) => y.chemin === g.chemin);
+  const r = await action("/notes/deplacer", { chemin: g.chemin, ligne: g.element.ligne,
+                                              texte: g.element.texte, vers: x.chemin });
+  if (!r.ok) return;
+  etat.signature = ""; relever();
+  message(`« ${r.texte.split("\n")[0]} » déplacé vers ${x.nom}.`, true);
+  const annuler = el("button", null, "↩ Annuler");
+  annuler.title = `Le remettre dans ${depart ? depart.nom : "sa liste"} (à la fin)`;
+  annuler.addEventListener("click", async () => {
+    const r2 = await action("/notes/deplacer", { chemin: r.vers, ligne: r.ligne, texte: r.texte, vers: g.chemin });
+    if (r2.ok) { etat.signature = ""; relever(); message(`Remis dans ${depart ? depart.nom : "sa liste"}.`, true); }
+  });
+  $("message").append(annuler);
 }
 
 async function deplacerElement(x) {
