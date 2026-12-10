@@ -503,6 +503,24 @@ class Agenda:
             if serie is not None:
                 serie.sauf = tuple(sorted(set(serie.sauf) | {ev.remplace}))
 
+    def retablir(self, chemin: str, ligne: int, titre: str, serie_titre: str,
+                 occurrence: datetime) -> Evenement:
+        """Annule « seulement celui-ci » : retire le rendez-vous à part et remet le jour
+        `occurrence` dans sa série (celle de titre `serie_titre` qui l'a dans ses jours retirés)."""
+        if chemin in self.lecture_seule:
+            raise RefusNote(f"L'agenda « {chemin} » ne peut être modifié que dans Google.")
+        with self._verrou:
+            f, entete, fl, evenements = self._lire(chemin)
+            seul = self._trouver(evenements, ligne, titre, "remis")
+            serie = next((e for e in evenements if e.repetition and occurrence in e.sauf
+                          and e.titre == str(serie_titre or "").strip()), None)
+            if serie is None:
+                raise RefusNote("Série introuvable : rien n'a été remis.")
+            serie.sauf = tuple(s for s in serie.sauf if s != occurrence)
+            evenements.remove(seul)
+            self._ecrire(f, entete, fl, evenements)
+        return serie
+
     def supprimer(self, chemin: str, ligne: int, titre: str, occurrence: datetime | None = None,
                   portee: str = "toutes") -> Evenement:
         """Dans une série : `occurrence` et `portee` comme pour modifier()."""

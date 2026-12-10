@@ -1138,8 +1138,15 @@ async function deplacer(e, n, annulable, portee = "une") {
   proposerAnnuler(async () => {
     await relever();
     const x = etat.evenements.find((y) => y.chemin === e.chemin && y.titre === e.titre && y.debut === nouveau);
-    if (x) deplacer(x, -n, false, x.occurrence ? portee : "une");
-    else message("Rendez-vous introuvable : rien n'a été annulé.", false);
+    if (!x) { message("Rendez-vous introuvable : rien n'a été annulé.", false); return; }
+    if (e.occurrence && portee === "une") {
+      // Le jour était sorti de la série : il y revient (pas seulement à sa date).
+      const r2 = await action("/agenda/retablir", { chemin: x.chemin, ligne: x.ligne, titre: x.titre,
+                                                    serie_titre: e.titre, occurrence: e.occurrence });
+      if (r2.ok) { choisir(e.occurrence.slice(0, 10)); message(r2.reponse, true); }
+      return;
+    }
+    deplacer(x, -n, false, x.occurrence ? portee : "une");
   });
 }
 

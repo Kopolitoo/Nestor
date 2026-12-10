@@ -248,3 +248,16 @@ def test_glisser_un_jour_de_serie(ag):
                 datetime(2026, 12, 2, 9, 0), repetition="FREQ=WEEKLY;BYDAY=WE;UNTIL=20261208T075959",
                 occurrence=datetime(2026, 12, 1, 8, 0), portee="toutes")
     assert [j for _, j in jours(ag)] == ["02 08:00", "09 08:00", "16 08:00", "23 08:00"]
+
+
+def test_annuler_seulement_celui_ci_le_remet_dans_la_serie(ag):
+    e = kine(ag)
+    ag.modifier("Principal", e.ligne, "Kiné", "Principal", "Kiné", datetime(2026, 12, 16, 8, 0),
+                datetime(2026, 12, 16, 9, 0), occurrence=datetime(2026, 12, 15, 8, 0), portee="une")
+    seul = next(x for x in ag.elements("Principal") if not x.repetition)
+    ag.retablir("Principal", seul.ligne, "Kiné", "Kiné", datetime(2026, 12, 15, 8, 0))
+    evs = ag.evenements(date(2026, 12, 1), date(2027, 1, 1))
+    assert [x.debut.day for x in evs] == [8, 15, 22, 29] and all(x.occurrence for x in evs)
+    assert len(ag.elements("Principal")) == 1 and ag.elements("Principal")[0].sauf == ()
+    with pytest.raises(RefusNote):
+        ag.retablir("Principal", 0, "Kiné", "Kiné", datetime(2026, 12, 15, 8, 0))

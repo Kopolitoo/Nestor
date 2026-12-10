@@ -53,7 +53,9 @@ Adresses (réponses en JSON) :
   GET  /agenda/agendas, /agenda/evenements?debut=AAAA-MM-JJ&fin=AAAA-MM-JJ
   POST /agenda/ajouter {agenda, titre, date, heure, duree (min), journee, lieu, repetition},
        /agenda/modifier {chemin, ligne, ancien_titre, …, repetition, occurrence, portee},
-       /agenda/supprimer {chemin, ligne, titre, occurrence, portee}
+       /agenda/supprimer {chemin, ligne, titre, occurrence, portee},
+       /agenda/retablir {chemin, ligne, titre, serie_titre, occurrence} (annule « seulement
+       celui-ci » : le rendez-vous à part est retiré, le jour revient dans sa série)
        (série : occurrence = début prévu de celle ouverte, « AAAA-MM-JJTHH:MM » ;
         portee = une | suivantes | toutes ; repetition = règle RRULE, « » = une seule fois)
   GET  /google/etat                   -> {client, connecte, connexion_en_cours, erreur, derniere}
@@ -457,6 +459,11 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                                   masque=bool(masque) if masque is not None else None,
                                   couleur=str(couleur) if couleur is not None else None)
                     return self._json(200, {"ok": True})
+                if methode == "POST" and p == ["agenda", "retablir"]:
+                    ev = agenda.retablir(str(corps.get("chemin") or ""), int(corps.get("ligne")),
+                                         str(corps.get("titre") or ""), str(corps.get("serie_titre") or ""),
+                                         _occurrence(corps))
+                    return self._json(200, {"ok": True, "reponse": f"« {ev.titre} » remis dans sa série."})
                 if methode == "POST" and p == ["agenda", "supprimer"]:
                     portee = str(corps.get("portee") or "toutes")
                     ev = agenda.supprimer(str(corps.get("chemin") or ""), int(corps.get("ligne")),
