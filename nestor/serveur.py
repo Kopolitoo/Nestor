@@ -260,8 +260,11 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                 return self._json(503, {"ok": False, "reponse": "Notes désactivées."})
             try:
                 if p == ["notes", "listes"]:
+                    listes = carnet.listes()
+                    for x in listes:                # « principale », « liee » ou « »
+                        x["google"] = google.lien_liste(x["chemin"]) if google is not None else ""
                     return self._json(200, {"ok": True, "dossier": str(carnet.racine),
-                                            "listes": carnet.listes()})
+                                            "listes": listes})
                 if p == ["notes", "liste"]:
                     chemin = (parse_qs(urlparse(self.path).query).get("chemin") or [""])[0]
                     r = carnet.lire(chemin)
