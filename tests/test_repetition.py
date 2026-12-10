@@ -231,3 +231,20 @@ def test_par_la_page(ag):
     finally:
         s.shutdown()
         s.server_close()
+
+
+def test_glisser_un_jour_de_serie(ag):
+    # Comme la page : la série du mardi glissée d'un jour devient celle du mercredi.
+    ag.ajouter("Principal", "Kiné", datetime(2026, 12, 1, 8, 0), repetition="FREQ=WEEKLY;BYDAY=TU;COUNT=4")
+    e = ag.elements("Principal")[0]
+    ag.modifier("Principal", e.ligne, "Kiné", "Principal", "Kiné", datetime(2026, 12, 9, 8, 0),
+                datetime(2026, 12, 9, 9, 0), repetition="FREQ=WEEKLY;BYDAY=WE;COUNT=4",
+                occurrence=datetime(2026, 12, 8, 8, 0), portee="suivantes")
+    assert [j for _, j in jours(ag)] == ["01 08:00", "09 08:00", "16 08:00", "23 08:00"]
+    assert ag.elements("Principal")[1].repetition == "FREQ=WEEKLY;BYDAY=WE;COUNT=3"
+    # La première de la série, « tous » : toute la série glisse.
+    e = ag.elements("Principal")[0]
+    ag.modifier("Principal", e.ligne, "Kiné", "Principal", "Kiné", datetime(2026, 12, 2, 8, 0),
+                datetime(2026, 12, 2, 9, 0), repetition="FREQ=WEEKLY;BYDAY=WE;UNTIL=20261208T075959",
+                occurrence=datetime(2026, 12, 1, 8, 0), portee="toutes")
+    assert [j for _, j in jours(ag)] == ["02 08:00", "09 08:00", "16 08:00", "23 08:00"]

@@ -763,12 +763,11 @@ function lireRegle(texte, jour, description) {
   return r;
 }
 // Réglages -> règle (« » : une seule fois).
-function regleTexte() {
-  const r = etat.rep, jour = $("f-date").value;
+function regleTexte(r = etat.rep, jour = $("f-date").value) {
   if (r.brut) return r.brut;
   if (!r.freq) return "";
   const p = ["FREQ=" + r.freq];
-  const n = Math.max(1, Math.min(99, Math.round(Number($("r-intervalle").value) || 1)));
+  const n = Math.max(1, Math.min(99, Math.round(Number(r.intervalle) || 1)));
   if (n > 1) p.push("INTERVAL=" + n);
   // (« chaque semaine » sans jour donné : le jour du rendez-vous, comme Google)
   const memeJour = r.sansJours && r.jours.size === 1 && r.jours.has(jourSemaine(jour));
@@ -776,13 +775,21 @@ function regleTexte() {
   if (r.freq === "MONTHLY" && r.mois !== "jour") {
     p.push("BYDAY=" + (r.mois === "dernier" ? "-1" : rangDansMois(jour)) + JOURS_RRULE[jourSemaine(jour)]);
   }
-  if (r.fin === "nombre") p.push("COUNT=" + Math.max(1, Math.round(Number($("r-compte").value) || 1)));
-  if (r.fin === "date" && $("r-jusqu").value) {
-    const v = $("r-jusqu").value;
+  if (r.fin === "nombre") p.push("COUNT=" + Math.max(1, Math.round(Number(r.compte) || 1)));
+  if (r.fin === "date" && r.jusqu) {
+    const v = r.jusqu;
     // Une fin venue d'une coupure de série (« …T075959 ») est gardée si le jour n'a pas changé.
     p.push("UNTIL=" + (r.untilBrut && r.jusqu === v ? r.untilBrut : v.replaceAll("-", "")));
   }
   return p.join(";");
+}
+// La règle d'une série glissée de n jours : « chaque semaine le mardi » devient « le mercredi ».
+// null : règle venue de Google que la page ne sait pas décaler.
+function regleDecalee(e, n) {
+  const r = lireRegle(e.repetition, e.debut.slice(0, 10), "");
+  if (r.brut) return null;
+  if (r.freq === "WEEKLY") r.jours = new Set([...r.jours].map((j) => (((j + n) % 7) + 7) % 7));
+  return regleTexte(r, decale(e.debut, n));
 }
 function dessinerRepetition() {
   const r = etat.rep, jour = $("f-date").value || r.jour;
@@ -1076,7 +1083,11 @@ document.addEventListener("pointerup", (ev) => {
   const c = jourSous(ev.clientX, ev.clientY);
   if (!c || c.dataset.jour === depart) return;
   const n = Math.round((jourDe(c.dataset.jour) - jourDe(depart)) / 86400000);
-  if (e.tache) deplacerTache(e.tache, n, true); else deplacer(e, n, true);
+  if (e.tache) deplacerTache(e.tache, n, true);
+  else if (e.occurrence && regleDecalee(e, n) !== null) {
+    // Un jour d'une série : lequel déplacer ?
+    demanderPortee(e, "Déplacer", true, (portee) => { fermer(); deplacer(e, n, true, portee); });
+  } else deplacer(e, n, true);
 });
 document.addEventListener("click", (ev) => {
   if (glisse.sansClic) { glisse.sansClic = false; ev.stopPropagation(); ev.preventDefault(); }
@@ -1099,11 +1110,12 @@ async function deplacerTache(t, n, annulable) {
   if (annulable) proposerAnnuler(() => deplacerTache({ ...t, ligne: r.ligne, texte: r.texte, rappel }, -n, false));
 }
 // Décaler un rendez-vous de n jours ; proposer d'annuler.
-async function deplacer(e, n, annulable) {
+async function deplacer(e, n, annulable, portee = "une") {
   const corps = { chemin: e.chemin, ligne: e.ligne, ancien_titre: e.titre, agenda: e.chemin,
     titre: e.titre, date: decale(e.debut, n), journee: e.journee, lieu: e.lieu || "",
     description: e.description || "", couleur: e.couleur_id || "" };
-  if (e.occurrence) Object.assign(corps, { occurrence: e.occurrence, portee: "une" });
+  if (e.occurrence) Object.assign(corps, { occurrence: e.occurrence, portee });
+  if (e.occurrence && portee !== "une") corps.repetition = regleDecalee(e, n);
   if (e.journee) {
     if (dernierJour(e) > e.debut.slice(0, 10)) corps.date_fin = decale(dernierJour(e), n);
   } else {
@@ -1114,12 +1126,17 @@ async function deplacer(e, n, annulable) {
   if (!r.ok) return;
   const nouveau = corps.date + e.debut.slice(10);
   choisir(corps.date);
-  message(r.reponse.replace(/ modifié le /, annulable ? " déplacé au " : " remis au "), true);
-  if (!annulable) return;
+  const quoi = { suivantes: " (ce jour-là et les suivants)", toutes: " (toute la série)" };
+  message(e.occurrence && portee !== "une"
+    ? `« ${e.titre} » ${annulable ? "déplacé" : "remis"} de ${Math.abs(n)} jour${Math.abs(n) > 1 ? "s" : ""}${quoi[portee]}.`
+    : r.reponse.replace(/ modifié le /, annulable ? " déplacé au " : " remis au "), true);
+  // « Celui-ci et les suivants » coupe la série en deux : pas d'annulation simple.
+  if (!annulable || portee === "suivantes") return;
   proposerAnnuler(async () => {
     await relever();
     const x = etat.evenements.find((y) => y.chemin === e.chemin && y.titre === e.titre && y.debut === nouveau);
-    if (x) deplacer(x, -n, false); else message("Rendez-vous introuvable : rien n'a été annulé.", false);
+    if (x) deplacer(x, -n, false, x.occurrence ? portee : "une");
+    else message("Rendez-vous introuvable : rien n'a été annulé.", false);
   });
 }
 

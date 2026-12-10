@@ -447,9 +447,12 @@ class Agenda:
                 ancien.repetition = str(replace(regle, compte=None,
                                                 jusqu_au=occurrence - timedelta(seconds=1)))
                 decalage = ev.debut - occurrence
-                if repetition is None or rep.normaliser(repetition) == str(regle):
-                    ev.repetition = str(replace(regle, compte=regle.compte - avant)) \
-                        if regle.compte else str(regle)
+                if repetition is None:
+                    ev.repetition = str(regle)
+                # Même nombre de fois qu'avant : ce sont les fois qui restaient.
+                nouvelle = rep.lire_ou_rien(ev.repetition)
+                if nouvelle and regle.compte and nouvelle.compte == regle.compte:
+                    ev.repetition = str(replace(nouvelle, compte=max(1, regle.compte - avant)))
                 ev.sauf = tuple(s + decalage for s in ancien.sauf if s >= occurrence)
                 ancien.sauf = tuple(s for s in ancien.sauf if s < occurrence)
                 nouveau_seul = True
