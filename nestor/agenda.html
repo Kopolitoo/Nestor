@@ -1092,7 +1092,10 @@ document.addEventListener("pointerup", (ev) => {
 document.addEventListener("click", (ev) => {
   if (glisse.sansClic) { glisse.sansClic = false; ev.stopPropagation(); ev.preventDefault(); }
 }, true);
-window.addEventListener("blur", lacher);
+// Pas d'abandon quand la page perd le focus : la loupe de Prunel le prend pendant le glisser.
+// Un glisser resté en suspens (bouton relâché hors de la page) est oublié au prochain appui.
+document.addEventListener("pointerdown", () => { if (glisse.e) lacher(); }, true);
+document.addEventListener("pointercancel", () => { if (glisse.e) lacher(); });
 function decale(texte, n) { const d = jourDe(texte); d.setDate(d.getDate() + n); return iso(d); }
 function proposerAnnuler(refaire) {
   const annuler = el("button", null, "↩ Annuler");
