@@ -422,7 +422,7 @@ function dessinerSemaine(jours) {
       ligne.append(document.createTextNode(e.titre));
       ligne.title = e.titre;
       ligne.addEventListener("click", () => { choisir(j); voir(e); });
-      if (!e.tache) ligne.addEventListener("pointerdown", (ev) => prendre(ev, e));
+      ligne.addEventListener("pointerdown", (ev) => prendre(ev, e));
       heures.append(ligne);
     }
     const autres = Math.max(0, evs.length - (evs.length > place ? place - 1 : place)) + cachees[k];
@@ -831,7 +831,7 @@ function jourSous(x, y) {
 }
 function prendre(ev, e) {
   if (ev.button !== 0) return;
-  const a = etat.agendas.find((x) => x.chemin === e.chemin);
+  const a = !e.tache && etat.agendas.find((x) => x.chemin === e.chemin);
   if (a && a.lecture_seule) return;
   const c = jourSous(ev.clientX, ev.clientY);
   if (!c) return;
@@ -854,7 +854,7 @@ document.addEventListener("pointermove", (ev) => {
   if (!glisse.e || (!glisse.fantome && !loin(ev))) return;
   if (!glisse.fantome) {
     glisse.fantome = el("div", "fantome", glisse.e.titre);
-    glisse.fantome.style.background = couleur(glisse.e);
+    glisse.fantome.style.background = glisse.e.tache ? etat.tachesCouleur : couleur(glisse.e);
     document.body.append(glisse.fantome);
     document.body.classList.add("glisse");
   }
@@ -871,13 +871,28 @@ document.addEventListener("pointerup", (ev) => {
   const c = jourSous(ev.clientX, ev.clientY);
   if (!c || c.dataset.jour === depart) return;
   const n = Math.round((jourDe(c.dataset.jour) - jourDe(depart)) / 86400000);
-  deplacer(e, n, true);
+  if (e.tache) deplacerTache(e.tache, n, true); else deplacer(e, n, true);
 });
 document.addEventListener("click", (ev) => {
   if (glisse.sansClic) { glisse.sansClic = false; ev.stopPropagation(); ev.preventDefault(); }
 }, true);
 window.addEventListener("blur", lacher);
 function decale(texte, n) { const d = jourDe(texte); d.setDate(d.getDate() + n); return iso(d); }
+function proposerAnnuler(refaire) {
+  const annuler = el("button", null, "↩ Annuler");
+  annuler.title = "Remettre à la date d'avant";
+  annuler.addEventListener("click", () => { message(""); refaire(); });
+  $("message").append(annuler);
+}
+// Décaler le rappel d'une tâche de n jours (même heure) ; proposer d'annuler.
+async function deplacerTache(t, n, annulable) {
+  const rappel = decale(t.rappel, n) + t.rappel.slice(10);
+  const r = await action("/notes/rappel", { chemin: t.chemin, ligne: t.ligne, texte: t.texte, rappel });
+  if (!r.ok) return;
+  choisir(rappel.slice(0, 10));
+  message(`Tâche ${r.reponse.replace(/ le /, annulable ? " déplacée au " : " remise au ")}`, true);
+  if (annulable) proposerAnnuler(() => deplacerTache({ ...t, ligne: r.ligne, texte: r.texte, rappel }, -n, false));
+}
 // Décaler un rendez-vous de n jours ; proposer d'annuler.
 async function deplacer(e, n, annulable) {
   const corps = { chemin: e.chemin, ligne: e.ligne, ancien_titre: e.titre, agenda: e.chemin,
@@ -895,15 +910,11 @@ async function deplacer(e, n, annulable) {
   choisir(corps.date);
   message(r.reponse.replace(/ modifié le /, annulable ? " déplacé au " : " remis au "), true);
   if (!annulable) return;
-  const annuler = el("button", null, "↩ Annuler");
-  annuler.title = "Remettre le rendez-vous à sa date d'avant";
-  annuler.addEventListener("click", async () => {
-    message("");
+  proposerAnnuler(async () => {
     await relever();
     const x = etat.evenements.find((y) => y.chemin === e.chemin && y.titre === e.titre && y.debut === nouveau);
     if (x) deplacer(x, -n, false); else message("Rendez-vous introuvable : rien n'a été annulé.", false);
   });
-  $("message").append(annuler);
 }
 
 document.addEventListener("keydown", (ev) => {

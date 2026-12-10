@@ -448,3 +448,17 @@ def test_supprimer_une_liste(tmp_path):
     c.creer_liste("Courses", "Maison")                     # même nom, même minute : pas d'écrasement
     c.supprimer_liste("Maison/Courses")
     assert len(list((tmp_path / "Corbeille").iterdir())) == 3
+
+
+def test_changer_le_rappel_depuis_l_agenda(serveur):
+    from datetime import datetime
+    carnet, port = serveur
+    chemin = "Courses"
+    carnet.ajouter(chemin, "pain\ncomplet", rappel=datetime(2026, 12, 21, 9, 0))
+    t = carnet.rappels()[0]
+    corps = {"chemin": chemin, "ligne": t["ligne"], "texte": "pain\ncomplet", "rappel": "2026-12-23T09:00"}
+    code, r = appel(port, "POST", "/notes/rappel", corps)
+    assert r["ok"] and r["reponse"] == "« pain » le 23/12 à 09:00.", r
+    assert [t["rappel"] for t in carnet.rappels()] == [datetime(2026, 12, 23, 9, 0)]
+    code, r = appel(port, "POST", "/notes/rappel", dict(corps, rappel="mardi"))
+    assert not r["ok"]

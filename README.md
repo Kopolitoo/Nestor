@@ -351,7 +351,8 @@ Ajouté d'après les notes `Projets/Nestor` (09/12/2026), par ordre de priorité
     Nestor seulement : Google Tasks n'a pas de couleur).
 30. ~~**Déplacer un rendez-vous par glisser-déposer**~~ (Prunel) dans la page du mois : un
     rendez-vous (ou une bande) relâché sur un autre jour y est décalé, mêmes heures et même
-    durée ; « ↩ Annuler » le remet. Pas les agendas en lecture seule, ni les tâches.
+    durée ; « ↩ Annuler » le remet. Une tâche glissée change de jour de rappel (même heure).
+    Pas les agendas en lecture seule.
 31. **Rendez-vous répétés** : en créer, et à la modification choisir « seulement celui-ci »
     ou « celui-ci et les suivants » (aujourd'hui chaque occurrence est un rendez-vous à part).
 32. **Sous-tâches** imbriquées dans une tâche, avec un indicateur de progression (Google

@@ -37,6 +37,7 @@ Adresses (réponses en JSON) :
        10 h » ; avec_date : une date en fin de texte devient le rappel), /notes/cocher {chemin, ligne, texte, fait},
        /notes/supprimer {chemin, ligne, texte},
        /notes/modifier {chemin, ligne, texte, nouveau, rappel?} (rappel : date dite, « » = retiré),
+       /notes/rappel {chemin, ligne, texte, rappel: "AAAA-MM-JJTHH:MM" | ""} (glisser dans l'agenda),
        /notes/deplacer {chemin, ligne, texte, vers}, /notes/priorite {chemin, ligne, texte,
        priorite: "haute"|"basse"|""}, /notes/trier {chemin, ordre: faits_en_bas|date|priorite},
        /notes/placer {chemin, ligne, texte, index},
@@ -290,6 +291,15 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                     r = carnet.modifier(chemin, int(corps.get("ligne")), corps.get("texte"),
                                         corps.get("nouveau"), rappel)
                     return self._json(200, {"ok": True, "reponse": "Modifié.", **r})
+                if p == ["notes", "rappel"]:
+                    dit = str(corps.get("rappel") or "").strip()
+                    try:
+                        rappel = datetime.fromisoformat(dit) if dit else None
+                    except ValueError:
+                        return self._json(200, {"ok": False, "reponse": "Date du rappel non comprise."})
+                    r = carnet.definir_rappel(chemin, int(corps.get("ligne")), corps.get("texte"), rappel)
+                    quand = f"le {rappel:%d/%m} à {rappel:%H:%M}" if rappel else "sans rappel"
+                    return self._json(200, {"ok": True, "reponse": f"« {r['texte'].splitlines()[0]} » {quand}.", **r})
                 if p == ["notes", "priorite"]:
                     r = carnet.definir_priorite(chemin, int(corps.get("ligne")), corps.get("texte"),
                                                 str(corps.get("priorite") or ""))
