@@ -7,6 +7,7 @@ suivantes, décalées de deux espaces :
 
     - 2026-12-08 10:00-11:00 Dentiste
       Lieu : 12 rue des Lilas
+      Couleur : Tomate                                 (facultatif : les 11 couleurs de Google)
     - 2026-12-25 Noël                                  (toute la journée)
     - 2026-12-24..2026-12-26 Vacances                  (plusieurs jours entiers)
     - 2026-12-31 22:00..2027-01-01 02:00 Réveillon     (à cheval sur deux jours)
@@ -18,7 +19,9 @@ Nestor : le texte placé avant le premier rendez-vous (titre…) est gardé.
 
 from __future__ import annotations
 
+import json
 import logging
+import os
 import re
 import threading
 from dataclasses import dataclass, replace
@@ -39,6 +42,14 @@ _PREMIERE = re.compile(
 _ID = re.compile(r"\s*<!--gc:([A-Za-z0-9_@.-]+)-->\s*$")
 _SUITE = re.compile(r"^(?: {2,}|\t)(\S.*)$")
 _LIEU = "Lieu : "
+_COULEUR = "Couleur : "
+# Les 11 couleurs d'un rendez-vous dans Google Agenda (colorId 1 à 11), avec leur nom.
+COULEURS = {"1": ("Lavande", "#7986cb"), "2": ("Sauge", "#33b679"), "3": ("Raisin", "#8e24aa"),
+            "4": ("Flamant", "#e67c73"), "5": ("Banane", "#f6bf26"), "6": ("Mandarine", "#f4511e"),
+            "7": ("Paon", "#039be5"), "8": ("Graphite", "#616161"), "9": ("Myrtille", "#3f51b5"),
+            "10": ("Basilic", "#0b8043"), "11": ("Tomate", "#d50000")}
+_COULEUR_PAR_NOM = {nom.casefold(): cle for cle, (nom, _) in COULEURS.items()}
+FICHIER_REGLAGES = ".reglages.json"     # agendas masqués, couleurs choisies
 
 
 @dataclass
@@ -50,6 +61,7 @@ class Evenement:
     lieu: str = ""
     description: str = ""
     gid: str | None = None
+    couleur: str = ""               # « 1 » à « 11 » (COULEURS) ; « » : celle de l'agenda
     chemin: str = ""                # l'agenda (nom du fichier)
     ligne: int = -1
     derniere: int = -1
@@ -65,6 +77,7 @@ class Evenement:
             quand = f"{d:%Y-%m-%d %H:%M}..{self.fin:%Y-%m-%d %H:%M}"
         premiere = f"- {quand} {self.titre}" + (f" <!--gc:{self.gid}-->" if self.gid else "")
         suite = ([_LIEU + self.lieu] if self.lieu else []) + \
+            ([_COULEUR + COULEURS[self.couleur][0]] if self.couleur in COULEURS else []) + \
             [l for l in self.description.split("\n") if l.strip()]
         return [premiere] + [f"  {l}" for l in suite]
 
@@ -72,6 +85,8 @@ class Evenement:
         return {"chemin": self.chemin, "agenda": self.chemin.rpartition("/")[2],
                 "ligne": self.ligne, "titre": self.titre, "lieu": self.lieu,
                 "description": self.description, "journee": self.journee,
+                "couleur": COULEURS[self.couleur][1] if self.couleur in COULEURS else "",
+                "couleur_id": self.couleur,
                 "debut": self.debut.strftime("%Y-%m-%dT%H:%M"),
                 "fin": self.fin.strftime("%Y-%m-%dT%H:%M")}
 
@@ -95,6 +110,9 @@ def _lire_evenements(lignes: list[str], chemin: str) -> tuple[list[str], list[Ev
             j += 1
         if suite and suite[0].startswith(_LIEU):
             ev.lieu = suite.pop(0)[len(_LIEU):].strip()
+        if suite and suite[0].startswith(_COULEUR) and \
+                suite[0][len(_COULEUR):].strip().casefold() in _COULEUR_PAR_NOM:
+            ev.couleur = _COULEUR_PAR_NOM[suite.pop(0)[len(_COULEUR):].strip().casefold()]
         ev.description = "\n".join(suite)
         ev.derniere = j - 1
         evenements.append(ev)
@@ -137,6 +155,9 @@ def _evenement(m, chemin: str, ligne: int) -> Evenement | None:
                      derniere=ligne)
 
 
+_HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
 def _heure(t: str) -> time:
     return datetime.strptime(t, "%H:%M").time()
 
@@ -146,8 +167,11 @@ class Agenda:
         self.racine = Path(racine) if racine else dossier_documents() / "Nestor" / "Agenda"
         self._verrou = threading.RLock()
         self.lecture_seule: set[str] = set()     # agendas que Google interdit de modifier
-        self.couleurs: dict[str, str] = {}
+        self.couleurs: dict[str, str] = {}          # données par Google
         self.racine.mkdir(parents=True, exist_ok=True)
+        self.masques: set[str] = set()              # agendas cachés (page, voix, rappels)
+        self.couleurs_choisies: dict[str, str] = {}  # choisies ici (envoyées à Google)
+        self._lire_reglages()
         if not any(self.racine.glob("*" + EXTENSION)):
             self.creer(AGENDA_PRINCIPAL)
 
@@ -174,8 +198,54 @@ class Agenda:
                                                                            f.stem.casefold())):
             out.append({"chemin": f.stem, "nom": f.stem,
                         "lecture_seule": f.stem in self.lecture_seule,
-                        "couleur": self.couleurs.get(f.stem, "")})
+                        "masque": f.stem in self.masques,
+                        "couleur": self.couleur(f.stem)})
         return out
+
+    def couleur(self, chemin: str) -> str:
+        return self.couleurs_choisies.get(chemin) or self.couleurs.get(chemin, "")
+
+    # ------------------------------------------------------------ réglages (masqués, couleurs)
+    def _lire_reglages(self) -> None:
+        try:
+            r = json.loads((self.racine / FICHIER_REGLAGES).read_text(encoding="utf-8"))
+            self.masques = {str(c) for c in r.get("masques", [])}
+            self.couleurs_choisies = {str(c): str(v) for c, v in dict(r.get("couleurs", {})).items()
+                                      if _HEX.match(str(v))}
+        except (OSError, ValueError, AttributeError, TypeError):
+            pass
+
+    def _enregistrer_reglages(self) -> None:
+        f = self.racine / FICHIER_REGLAGES
+        tmp = f.with_name(f.name + ".ecriture")
+        tmp.write_text(json.dumps({"masques": sorted(self.masques), "couleurs": self.couleurs_choisies},
+                                  ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(tmp, f)
+
+    def regler(self, chemin: str, masque: bool | None = None, couleur: str | None = None) -> None:
+        """Montrer / cacher un agenda (chemin « :taches » : les tâches dans la page), changer
+        sa couleur (« #rrggbb », « » : celle de Google)."""
+        if chemin != ":taches":
+            self._fichier(chemin)
+        with self._verrou:
+            if masque is not None:
+                (self.masques.add if masque else self.masques.discard)(chemin)
+            if couleur is not None:
+                if couleur and not _HEX.match(couleur):
+                    raise RefusNote("Couleur inconnue.")
+                if couleur:
+                    self.couleurs_choisies[chemin] = couleur.lower()
+                else:
+                    self.couleurs_choisies.pop(chemin, None)
+            self._enregistrer_reglages()
+
+    def couleur_envoyee(self, chemin: str, couleur: str) -> None:
+        """La couleur choisie est maintenant celle de Google : plus besoin de la garder ici."""
+        with self._verrou:
+            if self.couleurs_choisies.get(chemin) == couleur:
+                del self.couleurs_choisies[chemin]
+                self.couleurs[chemin] = couleur
+                self._enregistrer_reglages()
 
     def _lire(self, chemin: str) -> tuple[Path, list[str], str, list[Evenement]]:
         f = self._fichier(chemin)
@@ -195,11 +265,13 @@ class Agenda:
     def elements(self, chemin: str) -> list[Evenement]:
         return self._lire(chemin)[3]
 
-    def evenements(self, debut: date, fin: date) -> list[Evenement]:
-        """Les rendez-vous de tous les agendas qui touchent les jours [debut, fin[."""
+    def evenements(self, debut: date, fin: date, masques: bool = False) -> list[Evenement]:
+        """Les rendez-vous des agendas montrés (tous si `masques`) qui touchent [debut, fin[."""
         d, f = datetime.combine(debut, time(0)), datetime.combine(fin, time(0))
         out = []
         for a in self.agendas():
+            if a["masque"] and not masques:
+                continue
             try:
                 evs = self.elements(a["chemin"])
             except (RefusNote, OSError):
@@ -209,7 +281,7 @@ class Agenda:
 
     # ------------------------------------------------------------ écriture
     def _nouveau(self, chemin: str, titre: str, debut: datetime, fin: datetime | None,
-                 journee: bool, lieu: str, description: str) -> Evenement:
+                 journee: bool, lieu: str, description: str, couleur: str = "") -> Evenement:
         """Vérifie et met en forme un rendez-vous (pas encore écrit)."""
         titre = re.sub(r"\s+", " ", str(titre or "")).strip(" .")
         if not titre:
@@ -226,12 +298,15 @@ class Agenda:
         else:
             fin = fin if fin and fin > debut else debut + DUREE_PAR_DEFAUT
         description = "\n".join(l.rstrip() for l in str(description or "").strip().splitlines())
+        if couleur and couleur not in COULEURS:
+            raise RefusNote("Couleur inconnue.")
         return Evenement(titre[0].upper() + titre[1:], debut, fin, journee,
-                         re.sub(r"\s+", " ", str(lieu or "")).strip(), description)
+                         re.sub(r"\s+", " ", str(lieu or "")).strip(), description, couleur=couleur)
 
     def ajouter(self, chemin: str, titre: str, debut: datetime, fin: datetime | None = None,
-                journee: bool = False, lieu: str = "", description: str = "") -> Evenement:
-        ev = self._nouveau(chemin, titre, debut, fin, journee, lieu, description)
+                journee: bool = False, lieu: str = "", description: str = "",
+                couleur: str = "") -> Evenement:
+        ev = self._nouveau(chemin, titre, debut, fin, journee, lieu, description, couleur)
         with self._verrou:
             f, entete, fl, evenements = self._lire(chemin)
             ev.chemin = f.stem
@@ -241,12 +316,12 @@ class Agenda:
 
     def modifier(self, chemin: str, ligne: int, ancien_titre: str, vers: str, titre: str,
                  debut: datetime, fin: datetime | None = None, journee: bool = False,
-                 lieu: str = "", description: str = "") -> Evenement:
+                 lieu: str = "", description: str = "", couleur: str = "") -> Evenement:
         """Modifie un rendez-vous (repéré par sa ligne et son titre) ; `vers` : son agenda,
         le même ou un autre (il y est alors déplacé, et recréé dans l'agenda Google voulu)."""
         if chemin in self.lecture_seule:
             raise RefusNote(f"L'agenda « {chemin} » ne peut être modifié que dans Google.")
-        ev = self._nouveau(vers or chemin, titre, debut, fin, journee, lieu, description)
+        ev = self._nouveau(vers or chemin, titre, debut, fin, journee, lieu, description, couleur)
         with self._verrou:
             f, entete, fl, evenements = self._lire(chemin)
             ancien = next((e for e in evenements if e.ligne == int(ligne)

@@ -20,7 +20,7 @@ import re
 from datetime import date, datetime, time, timedelta
 from urllib.parse import quote
 
-from .agenda import Agenda, Evenement
+from .agenda import COULEURS, Agenda, Evenement
 
 log = logging.getLogger("nestor.google")
 
@@ -79,6 +79,12 @@ class ApiAgenda:
     def supprimer(self, agenda_id: str, ev_id: str) -> None:
         self._appel("DELETE", f"/calendars/{quote(agenda_id, safe='')}/events/{ev_id}")
 
+    def regler_couleur(self, agenda_id: str, couleur: str) -> None:
+        """La couleur de l'agenda dans la liste des agendas de l'utilisateur."""
+        self._appel("PATCH", f"/users/me/calendarList/{quote(agenda_id, safe='')}",
+                    params={"colorRgbFormat": "true"},
+                    json={"backgroundColor": couleur, "foregroundColor": "#ffffff"})
+
 
 def _rfc(d: datetime) -> str:
     return d.astimezone().isoformat(timespec="seconds")
@@ -105,14 +111,18 @@ def depuis_google(g: dict) -> Evenement:
     if fin <= debut:
         fin = debut + (timedelta(days=1) if journee else timedelta(0))
     titre = re.sub(r"\s+", " ", g.get("summary") or "").strip() or "(sans titre)"
+    couleur = str(g.get("colorId") or "")
     return Evenement(titre, debut, fin, journee, re.sub(r"\s+", " ", g.get("location") or "").strip(),
-                     _texte(g.get("description") or ""))
+                     _texte(g.get("description") or ""), couleur=couleur if couleur in COULEURS else "")
 
 
 def etat(e: Evenement) -> dict:
-    return {"titre": e.titre, "lieu": e.lieu, "description": _texte(e.description),
-            "journee": e.journee, "debut": e.debut.strftime("%Y-%m-%dT%H:%M"),
-            "fin": e.fin.strftime("%Y-%m-%dT%H:%M")}
+    d = {"titre": e.titre, "lieu": e.lieu, "description": _texte(e.description),
+         "journee": e.journee, "debut": e.debut.strftime("%Y-%m-%dT%H:%M"),
+         "fin": e.fin.strftime("%Y-%m-%dT%H:%M")}
+    if e.couleur:                   # absente si vide : les instantanés d'avant restent égaux
+        d["couleur"] = e.couleur
+    return d
 
 
 def corps_google(e: Evenement) -> dict:
@@ -123,7 +133,8 @@ def corps_google(e: Evenement) -> dict:
         debut = {"dateTime": _rfc(e.debut), "date": None}
         fin = {"dateTime": _rfc(e.fin), "date": None}
     return {"summary": e.titre, "location": e.lieu or None,
-            "description": e.description or None, "start": debut, "end": fin}
+            "description": e.description or None, "start": debut, "end": fin,
+            "colorId": e.couleur or None}
 
 
 def _sans_vides(corps: dict) -> dict:
@@ -237,6 +248,17 @@ def suivre_agendas(agenda: Agenda, api: ApiAgenda, etat_agendas: dict) -> None:
             log.info("Nouvel agenda Google suivi : %s", chemin)
         etat_agendas[chemin]["lecture_seule"] = a.get("accessRole") in _LECTURE
         etat_agendas[chemin]["couleur"] = a.get("backgroundColor") or ""
+        # Couleur choisie dans Nestor : envoyée à Google (elle ne reste ici qu'en cas d'échec).
+        choisie = agenda.couleurs_choisies.get(chemin)
+        if choisie and choisie != etat_agendas[chemin]["couleur"]:
+            try:
+                api.regler_couleur(a["id"], choisie)
+                etat_agendas[chemin]["couleur"] = choisie
+            except Exception as ex:
+                log.warning("Couleur de l'agenda non envoyée à Google (%s) : %s", chemin, ex)
+                continue
+        if choisie and choisie == etat_agendas[chemin]["couleur"]:
+            agenda.couleur_envoyee(chemin, choisie)
     appliquer_reglages(agenda, etat_agendas)
 
 

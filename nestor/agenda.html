@@ -123,6 +123,19 @@
   .bas .espace { flex: 1; }
   .bas button { min-height: 3rem; padding: .2rem 1.1rem; }
   button.principal { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .pastilles { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; }
+  .pastilles button { min-width: 2.6rem; min-height: 2.6rem; border-radius: 50%; padding: 0;
+                      border: 3px solid transparent; }
+  .pastilles button.choisi { border-color: var(--text-primary); }
+  .pastilles button.agenda-couleur { border-radius: .5rem; padding: 0 .7rem; width: auto;
+                                     background: var(--surface-2); border-color: var(--border); }
+  .pastilles button.agenda-couleur.choisi { border-color: var(--text-primary); }
+  .ligne-agenda { display: flex; align-items: center; gap: .6rem; margin: .45rem 0; }
+  .ligne-agenda .montre { flex: 1; justify-content: flex-start; min-height: 3rem; font-size: 1.05rem; }
+  .ligne-agenda .montre.cache { opacity: .55; }
+  .ligne-agenda .rond { width: 3rem; height: 3rem; border-radius: 50%; padding: 0; flex: none; }
+  .palette-agenda { margin: 0 0 .8rem 0; padding: .5rem .6rem; background: var(--surface-0);
+                    border-radius: .5rem; }
   .tiret { align-self: center; padding-bottom: .8rem; color: var(--text-secondary); }
   .champ { display: flex; flex-direction: column; gap: .2rem; margin: 0 0 .8rem; }
   .champ label { color: var(--text-secondary); }
@@ -144,6 +157,7 @@
     <button id="aujourdhui">Aujourd'hui</button>
     <button id="suivant" aria-label="Mois suivant">▶</button>
     <button id="bouton-ajouter">➕ Rendez-vous</button>
+    <button id="bouton-agendas" title="Choisir les agendas affichés et leurs couleurs">📅 Agendas</button>
     <button id="plus-petit" aria-label="Texte plus petit">A−</button>
     <button id="plus-grand" aria-label="Texte plus grand">A+</button>
     <button id="bouton-google" hidden>☁ Google</button>
@@ -168,6 +182,12 @@
         <div class="l-ligne texte" id="l-description"></div>
         <div class="l-ligne" id="l-agenda"></div>
       </div>
+      <!-- Agendas affichés et leurs couleurs -->
+      <div id="f-agendas">
+        <div class="icones"><h2 style="margin:0 auto 0 0">Agendas affichés</h2>
+          <button id="agendas-fermer" aria-label="Fermer">✖</button></div>
+        <div id="liste-agendas"></div>
+      </div>
       <!-- Ajouter ou modifier un rendez-vous -->
       <div id="f-edition">
         <input id="f-titre" type="text" maxlength="200" autocomplete="off" placeholder="Ajouter un titre">
@@ -186,6 +206,7 @@
             <input id="f-lieu" type="text" maxlength="200" autocomplete="off"></div>
           <div class="champ"><label for="f-description">Description</label>
             <textarea id="f-description" maxlength="4000"></textarea></div>
+          <div class="champ"><label>Couleur</label><div class="pastilles" id="f-couleurs"></div></div>
         </div>
         <div class="bas">
           <button id="f-plus">⋯ Plus d'options</button>
@@ -213,7 +234,8 @@ const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", 
               "septembre", "octobre", "novembre", "décembre"];
 const JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
 const etat = { annee: 0, mois: 0, choisi: "", evenements: [], taches: [], agendas: [], signature: "",
-               vue: "agenda", aSupprimer: null, fenetre: null, edite: null, duree: 60 };
+               vue: "agenda", aSupprimer: null, fenetre: null, edite: null, duree: 60,
+               tachesMasquees: false, palette: [], couleurChoisie: "", paletteOuverte: "" };
 
 const $ = (id) => document.getElementById(id);
 function el(balise, classe, texte) {
@@ -283,6 +305,7 @@ function tachesDu(j) {
     .map((t) => ({ tache: t, titre: t.texte.split("\n")[0], debut: t.rappel }));
 }
 function couleur(e) {
+  if (e.couleur) return e.couleur;                  // couleur du rendez-vous
   const a = etat.agendas.find((x) => x.chemin === e.chemin);
   return (a && a.couleur) || "var(--accent)";
 }
@@ -299,12 +322,15 @@ async function relever() {
       fetch("/agenda/agendas", { cache: "no-store" }).then((x) => x.json())]);
   } catch (e) { message("Nestor ne répond pas.", false); return; }
   if (!r.ok) { message(r.reponse || "Agenda indisponible.", false); return; }
-  const signature = JSON.stringify([r.evenements, r.taches, a.agendas, etat.annee, etat.mois, etat.choisi]);
+  const signature = JSON.stringify([r.evenements, r.taches, a.agendas, a.taches_masquees, etat.annee, etat.mois, etat.choisi]);
   if (signature === etat.signature) return;
   etat.signature = signature;
   etat.evenements = r.evenements;
-  etat.taches = r.taches || [];
+  etat.tachesMasquees = Boolean(a.taches_masquees);
+  etat.taches = etat.tachesMasquees ? [] : (r.taches || []);
   etat.agendas = a.agendas || [];
+  etat.palette = a.couleurs || [];
+  if (etat.fenetre === "agendas") dessinerAgendas();
   dessiner();
 }
 
@@ -514,6 +540,7 @@ function ouvrirFenetre(mode) {
   etat.fenetre = mode;
   $("f-lecture").hidden = mode !== "lecture";
   $("f-edition").hidden = mode !== "edition";
+  $("f-agendas").hidden = mode !== "agendas";
   $("voile").hidden = false;
 }
 function fermer() {
@@ -586,6 +613,7 @@ function nouveau(jour) {
   $("f-journee").checked = false;
   $("f-heure").value = "10:00"; $("f-heure-fin").value = "11:00"; etat.duree = 60;
   remplirAgendas("");
+  choisirCouleur("");
   majJournee();
   options(false);
   ouvrirFenetre("edition");
@@ -606,14 +634,74 @@ function modifier(e) {
     etat.duree = Math.round((new Date(e.fin) - new Date(e.debut)) / 60000);
   }
   remplirAgendas(e.chemin);
+  choisirCouleur(e.couleur_id || "");
   majJournee();
-  options(Boolean(e.lieu || e.description || $("f-date-fin").value));
+  options(Boolean(e.lieu || e.description || e.couleur_id || $("f-date-fin").value));
   ouvrirFenetre("edition");
   $("f-titre").focus();
+}
+// Couleur d'un rendez-vous : celle de son agenda, ou l'une des 11 de Google.
+function choisirCouleur(id) {
+  etat.couleurChoisie = id;
+  const zone = $("f-couleurs");
+  zone.replaceChildren();
+  const a = etat.agendas.find((x) => x.chemin === $("f-agenda").value);
+  const defaut = el("button", "agenda-couleur" + (id ? "" : " choisi"), "Celle de l'agenda");
+  defaut.style.borderLeft = `1.2rem solid ${(a && a.couleur) || "var(--accent)"}`;
+  defaut.addEventListener("click", () => choisirCouleur(""));
+  zone.append(defaut);
+  for (const c of etat.palette) {
+    const b = el("button", c.id === id ? "choisi" : null);
+    b.style.background = c.hex;
+    b.title = c.nom; b.setAttribute("aria-label", c.nom);
+    b.addEventListener("click", () => choisirCouleur(c.id));
+    zone.append(b);
+  }
 }
 function majJournee() {
   const j = $("f-journee").checked;
   $("c-heure").hidden = j; $("c-heure-fin").hidden = j;
+}
+// Agendas affichés : un gros bouton par agenda (montré / caché) et sa couleur.
+function dessinerAgendas() {
+  const zone = $("liste-agendas");
+  zone.replaceChildren();
+  const ligne = (nom, masque, couleur, chemin, note) => {
+    const l = el("div", "ligne-agenda");
+    const b = el("button", "montre" + (masque ? " cache" : ""), `${masque ? "☐" : "☑"} ${nom}${note || ""}`);
+    b.setAttribute("aria-pressed", masque ? "false" : "true");
+    b.title = masque ? "Afficher cet agenda" : "Cacher cet agenda";
+    b.addEventListener("click", () => regler({ chemin, masque: !masque }));
+    l.append(b);
+    if (couleur !== null) {
+      const rond = el("button", "rond");
+      rond.style.background = couleur || "var(--accent)";
+      rond.title = "Changer la couleur"; rond.setAttribute("aria-label", "Couleur de " + nom);
+      rond.addEventListener("click", () => {
+        etat.paletteOuverte = etat.paletteOuverte === chemin ? "" : chemin; dessinerAgendas(); });
+      l.append(rond);
+    }
+    zone.append(l);
+    if (etat.paletteOuverte === chemin) {
+      const p = el("div", "palette-agenda pastilles");
+      for (const c of etat.palette) {
+        const x = el("button", c.hex === couleur ? "choisi" : null);
+        x.style.background = c.hex;
+        x.title = c.nom; x.setAttribute("aria-label", c.nom);
+        x.addEventListener("click", () => { etat.paletteOuverte = ""; regler({ chemin, couleur: c.hex }); });
+        p.append(x);
+      }
+      zone.append(p);
+    }
+  };
+  for (const a of etat.agendas) {
+    ligne(a.nom, a.masque, a.couleur, a.chemin, a.lecture_seule ? "  (lecture seule)" : "");
+  }
+  ligne("Tâches (rappels)", etat.tachesMasquees, null, ":taches");
+}
+async function regler(corps) {
+  const r = await action("/agenda/regler", corps);
+  if (r.ok) { etat.signature = ""; await relever(); dessinerAgendas(); }
 }
 // Changer l'heure de début garde la durée (comme Google).
 function heureChangee() {
@@ -631,7 +719,7 @@ async function valider() {
     agenda: $("f-agenda").value, titre: $("f-titre").value, date: $("f-date").value,
     date_fin: fin && fin > $("f-date").value ? fin : "",
     heure: $("f-heure").value, heure_fin: $("f-heure-fin").value, journee: $("f-journee").checked,
-    lieu: $("f-lieu").value, description: $("f-description").value };
+    lieu: $("f-lieu").value, description: $("f-description").value, couleur: etat.couleurChoisie };
   if (e) Object.assign(corps, { chemin: e.chemin, ligne: e.ligne, ancien_titre: e.titre });
   const r = await action(e ? "/agenda/modifier" : "/agenda/ajouter", corps);
   if (r.ok) { fermer(); choisir(r.date || $("f-date").value); message(r.reponse, true); }
@@ -699,11 +787,14 @@ $("f-journee").addEventListener("change", majJournee);
 $("f-heure").addEventListener("change", heureChangee);
 $("f-heure-fin").addEventListener("change", heureFinChangee);
 $("f-plus").addEventListener("click", () => options(true));
+$("f-agenda").addEventListener("change", () => choisirCouleur(etat.couleurChoisie));
 $("valider").addEventListener("click", valider);
 $("annuler").addEventListener("click", () => { message(""); fermer(); });
 $("f-titre").addEventListener("keydown", (ev) => { if (ev.key === "Enter") valider(); });
 // Un clic à côté ferme la fenêtre d'un rendez-vous vu (pas celle qu'on remplit : rien ne se perd).
-$("voile").addEventListener("click", (ev) => { if (ev.target === $("voile") && etat.fenetre === "lecture") fermer(); });
+$("voile").addEventListener("click", (ev) => { if (ev.target === $("voile") && etat.fenetre !== "edition") fermer(); });
+$("bouton-agendas").addEventListener("click", () => { message(""); etat.paletteOuverte = ""; dessinerAgendas(); ouvrirFenetre("agendas"); });
+$("agendas-fermer").addEventListener("click", fermer);
 $("oui").addEventListener("click", supprimer);
 $("non").addEventListener("click", () => { message("Annulé : rien n'a changé.", true); montrer("agenda"); });
 $("plus-petit").addEventListener("click", () => taille(-1));

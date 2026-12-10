@@ -126,7 +126,11 @@ class FauxAgenda:
 
     def modifier(self, agenda_id, ev_id, corps):
         e = self.evs[ev_id]
-        e.update({k: v for k, v in corps.items() if v is not None})
+        for k, v in corps.items():              # comme Google : null efface le champ
+            if v is None:
+                e.pop(k, None)
+            else:
+                e[k] = v
         return e
 
     def supprimer(self, agenda_id, ev_id):
@@ -333,3 +337,49 @@ def test_page_ajouter_et_modifier(tmp_path, ag):
     finally:
         s.shutdown()
         s.server_close()
+
+
+def test_couleurs_et_agendas_masques(ag):
+    from nestor.google_agenda import suivre_agendas
+    g = FauxAgenda()
+    ag.ajouter("Principal", "Dentiste", datetime(2026, 12, 8, 10, 0))
+    inst, _ = synchro(ag, g, {})
+    # Un instantané d'avant les couleurs reste égal : rien n'est renvoyé.
+    assert synchro(ag, g, inst)[1] == {"vers_google": 0, "depuis_google": 0}
+    g.evs["e1"]["colorId"] = "11"                               # Tomate choisie dans Google
+    inst, c = synchro(ag, g, inst)
+    e = ag.elements("Principal")[0]
+    assert c["depuis_google"] == 1 and e.couleur == "11"
+    assert "  Couleur : Tomate" in (ag.racine / "Principal.md").read_text(encoding="utf-8")
+    ag.modifier("Principal", e.ligne, e.titre, "Principal", e.titre, e.debut, e.fin, couleur="2")
+    inst, c = synchro(ag, g, inst)
+    assert g.evs["e1"]["colorId"] == "2"
+    e = ag.elements("Principal")[0]
+    ag.modifier("Principal", e.ligne, e.titre, "Principal", e.titre, e.debut, e.fin)
+    synchro(ag, g, inst)
+    assert "colorId" not in g.evs["e1"]                          # revenu à celle de l'agenda
+    with pytest.raises(RefusNote):
+        ag.ajouter("Principal", "x", datetime(2026, 12, 8, 10, 0), couleur="99")
+
+    # Agenda masqué : absent de evenements() (page, voix, rappels), gardé dans le fichier.
+    ag.regler("Principal", masque=True)
+    assert ag.evenements(date(2026, 12, 1), date(2026, 12, 31)) == []
+    assert len(ag.evenements(date(2026, 12, 1), date(2026, 12, 31), masques=True)) == 1
+    assert Agenda(ag.racine).masques == {"Principal"}            # gardé au redémarrage
+    ag.regler("Principal", masque=False)
+
+    # Couleur d'un agenda choisie ici : envoyée à Google, puis c'est celle de Google.
+    envoyees = []
+    g.agendas = lambda: [{"id": "primary", "primary": True, "accessRole": "owner",
+                          "backgroundColor": "#9fc6e7"}]
+    g.regler_couleur = lambda gid, c: envoyees.append((gid, c))
+    etat_agendas = {"Principal": {"google": "primary", "instantane": {}}}
+    suivre_agendas(ag, g, etat_agendas)
+    assert ag.agendas()[0]["couleur"] == "#9fc6e7" and envoyees == []
+    ag.regler("Principal", couleur="#33B679")
+    assert ag.agendas()[0]["couleur"] == "#33b679"
+    suivre_agendas(ag, g, etat_agendas)
+    assert envoyees == [("primary", "#33b679")] and ag.couleurs_choisies == {}
+    assert ag.agendas()[0]["couleur"] == "#33b679"
+    with pytest.raises(RefusNote):
+        ag.regler("Principal", couleur="rouge")

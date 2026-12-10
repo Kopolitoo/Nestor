@@ -340,10 +340,13 @@ Fait :
     listes de tâches.
 
 Ajouté d'après les notes `Projets/Nestor` (09/12/2026), par ordre de priorité :
-28. **Supprimer une liste** (vide, ou avec confirmation qui montre ce qu'elle contient).
-29. **Agendas : affichage et couleurs** : choisir les agendas affichés (sous-menu), la couleur
-    de chaque agenda, et celle d'un rendez-vous (par défaut celle de son agenda), envoyées à
-    Google (qui n'a que 11 couleurs pour un rendez-vous).
+28. ~~**Supprimer une liste**~~ (✎ Renommer / déplacer → 🗑 Supprimer la liste) : la
+    confirmation montre ce qu'elle contient ; le fichier va dans `Documents\Nestor\Corbeille` ;
+    une liste reliée à Google y est aussi supprimée (la liste principale est refusée).
+29. ~~**Agendas : affichage et couleurs**~~ (📅 Agendas) : montrer / cacher chaque agenda et
+    les tâches ; un agenda caché est aussi ignoré à la voix et par les rappels. Couleur de
+    chaque agenda (envoyée à Google) et d'un rendez-vous (« Plus d'options », les 11 couleurs
+    de Google, par défaut celle de l'agenda ; ligne `Couleur : Tomate` dans le fichier).
 30. **Déplacer un rendez-vous par glisser-déposer** (Prunel) dans la page du mois.
 31. **Rendez-vous répétés** : en créer, et à la modification choisir « seulement celui-ci »
     ou « celui-ci et les suivants » (aujourd'hui chaque occurrence est un rendez-vous à part).

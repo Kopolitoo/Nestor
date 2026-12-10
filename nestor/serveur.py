@@ -388,7 +388,11 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                 return self._json(503, {"ok": False, "reponse": "Agenda désactivé."})
             try:
                 if methode == "GET" and p == ["agenda", "agendas"]:
-                    return self._json(200, {"ok": True, "agendas": agenda.agendas()})
+                    from .agenda import COULEURS
+                    return self._json(200, {"ok": True, "agendas": agenda.agendas(),
+                                            "taches_masquees": ":taches" in agenda.masques,
+                                            "couleurs": [{"id": k, "nom": n, "hex": h}
+                                                         for k, (n, h) in COULEURS.items()]})
                 if methode == "GET" and p == ["agenda", "evenements"]:
                     q = parse_qs(urlparse(self.path).query)
                     debut = date.fromisoformat((q.get("debut") or [""])[0])
@@ -408,7 +412,8 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                     debut, fin, journee = _quand_rdv(corps)
                     champs = dict(titre=corps.get("titre"), debut=debut, fin=fin, journee=journee,
                                   lieu=str(corps.get("lieu") or ""),
-                                  description=str(corps.get("description") or ""))
+                                  description=str(corps.get("description") or ""),
+                                  couleur=str(corps.get("couleur") or ""))
                     vers = str(corps.get("agenda") or "Principal")
                     if p[1] == "ajouter":
                         ev = agenda.ajouter(vers, **champs)
@@ -420,6 +425,13 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                     quand = "toute la journée" if journee else f"à {ev.debut:%H:%M}"
                     return self._json(200, {"ok": True, "date": f"{ev.debut:%Y-%m-%d}", "reponse":
                                             f"« {ev.titre} » {fait} le {ev.debut:%d/%m} {quand}."})
+                if methode == "POST" and p == ["agenda", "regler"]:
+                    masque = corps.get("masque")
+                    couleur = corps.get("couleur")
+                    agenda.regler(str(corps.get("chemin") or ""),
+                                  masque=bool(masque) if masque is not None else None,
+                                  couleur=str(couleur) if couleur is not None else None)
+                    return self._json(200, {"ok": True})
                 if methode == "POST" and p == ["agenda", "supprimer"]:
                     ev = agenda.supprimer(str(corps.get("chemin") or ""), int(corps.get("ligne")),
                                           str(corps.get("titre") or ""))
