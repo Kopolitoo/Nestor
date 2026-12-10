@@ -383,3 +383,23 @@ def test_couleurs_et_agendas_masques(ag):
     assert ag.agendas()[0]["couleur"] == "#33b679"
     with pytest.raises(RefusNote):
         ag.regler("Principal", couleur="rouge")
+
+
+def test_couleur_des_taches(ag):
+    from nestor.agenda import Agenda, COULEUR_TACHES, TACHES
+    from nestor.google_agenda import suivre_agendas
+    assert ag.couleur(TACHES) == COULEUR_TACHES                    # rouge vif par défaut
+    ag.regler(TACHES, couleur="#039BE5")
+    assert ag.couleur(TACHES) == "#039be5"
+    assert Agenda(ag.racine).couleur(TACHES) == "#039be5"          # gardée dans les réglages
+    envoyees = []
+    g = FauxAgenda()
+    g.agendas = lambda: [{"id": "primary", "primary": True, "accessRole": "owner",
+                          "backgroundColor": "#9fc6e7"}]
+    g.regler_couleur = lambda gid, c: envoyees.append((gid, c))
+    suivre_agendas(ag, g, {"Principal": {"google": "primary", "instantane": {}}})
+    assert envoyees == [] and ag.couleur(TACHES) == "#039be5"      # jamais envoyée à Google
+    ag.regler(TACHES, couleur="")
+    assert ag.couleur(TACHES) == COULEUR_TACHES
+    with pytest.raises(RefusNote):
+        ag.regler(TACHES, couleur="rouge")

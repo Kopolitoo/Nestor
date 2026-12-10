@@ -235,7 +235,7 @@ const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", 
 const JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
 const etat = { annee: 0, mois: 0, choisi: "", evenements: [], taches: [], agendas: [], signature: "",
                vue: "agenda", aSupprimer: null, fenetre: null, edite: null, duree: 60,
-               tachesMasquees: false, palette: [], couleurChoisie: "", paletteOuverte: "" };
+               tachesMasquees: false, tachesCouleur: "#ff1a1a", tachesDefaut: "#ff1a1a", palette: [], couleurChoisie: "", paletteOuverte: "" };
 
 const $ = (id) => document.getElementById(id);
 function el(balise, classe, texte) {
@@ -322,7 +322,7 @@ async function relever() {
       fetch("/agenda/agendas", { cache: "no-store" }).then((x) => x.json())]);
   } catch (e) { message("Nestor ne répond pas.", false); return; }
   if (!r.ok) { message(r.reponse || "Agenda indisponible.", false); return; }
-  const signature = JSON.stringify([r.evenements, r.taches, a.agendas, a.taches_masquees, etat.annee, etat.mois, etat.choisi]);
+  const signature = JSON.stringify([r.evenements, r.taches, a.agendas, a.taches_masquees, a.taches_couleur, etat.annee, etat.mois, etat.choisi]);
   if (signature === etat.signature) return;
   etat.signature = signature;
   etat.evenements = r.evenements;
@@ -330,6 +330,8 @@ async function relever() {
   etat.taches = etat.tachesMasquees ? [] : (r.taches || []);
   etat.agendas = a.agendas || [];
   etat.palette = a.couleurs || [];
+  etat.tachesCouleur = a.taches_couleur || etat.tachesCouleur;
+  etat.tachesDefaut = a.taches_couleur_defaut || etat.tachesDefaut;
   if (etat.fenetre === "agendas") dessinerAgendas();
   dessiner();
 }
@@ -399,7 +401,9 @@ function dessinerSemaine(jours) {
     for (const e of evs.slice(0, evs.length > place ? place - 1 : place)) {
       const ligne = el("div", "ev");
       if (e.tache) {
-        ligne.append(el("span", "case-tache", "☐"));
+        const caseT = el("span", "case-tache", "☐");
+        caseT.style.color = etat.tachesCouleur;
+        ligne.append(caseT);
       } else {
         const pastille = el("span", "pastille");
         pastille.style.background = couleur(e);
@@ -472,6 +476,7 @@ function dessinerJour() {
   for (const x of taches) {
     const t = x.tache;
     const bloc = el("div", "detail tache");
+    bloc.style.borderLeftColor = etat.tachesCouleur;
     const [titre, ...suite] = t.texte.split("\n");
     bloc.append(el("div", "quand", `☐ Tâche · rappel à ${heure(t.rappel)}`), el("div", "titre", titre));
     if (suite.length) bloc.append(el("div", "plus-info", suite.join("\n")));
@@ -560,7 +565,7 @@ function voir(e) {
   icones.replaceChildren();
   if (e.tache) {
     const t = e.tache;
-    $("l-carre").style.background = "var(--text-secondary)";
+    $("l-carre").style.background = etat.tachesCouleur;
     $("l-titre").textContent = e.titre;
     $("l-quand").textContent = `☐ Tâche · rappel ${quandTexte({ debut: t.rappel, fin: t.rappel }).replace(/ – .*/, "")}`;
     $("l-lieu").textContent = "";
@@ -684,7 +689,9 @@ function dessinerAgendas() {
     zone.append(l);
     if (etat.paletteOuverte === chemin) {
       const p = el("div", "palette-agenda pastilles");
-      for (const c of etat.palette) {
+      const choix = chemin === ":taches"
+        ? [{ hex: etat.tachesDefaut, nom: "Rouge vif (par défaut)" }].concat(etat.palette) : etat.palette;
+      for (const c of choix) {
         const x = el("button", c.hex === couleur ? "choisi" : null);
         x.style.background = c.hex;
         x.title = c.nom; x.setAttribute("aria-label", c.nom);
@@ -697,7 +704,7 @@ function dessinerAgendas() {
   for (const a of etat.agendas) {
     ligne(a.nom, a.masque, a.couleur, a.chemin, a.lecture_seule ? "  (lecture seule)" : "");
   }
-  ligne("Tâches (rappels)", etat.tachesMasquees, null, ":taches");
+  ligne("Tâches (rappels)", etat.tachesMasquees, etat.tachesCouleur, ":taches");
 }
 async function regler(corps) {
   const r = await action("/agenda/regler", corps);

@@ -347,6 +347,8 @@ Ajouté d'après les notes `Projets/Nestor` (09/12/2026), par ordre de priorité
     les tâches ; un agenda caché est aussi ignoré à la voix et par les rappels. Couleur de
     chaque agenda (envoyée à Google) et d'un rendez-vous (« Plus d'options », les 11 couleurs
     de Google, par défaut celle de l'agenda ; ligne `Couleur : Tomate` dans le fichier).
+    Couleur des tâches dans l'agenda : rouge vif par défaut, ou l'une des 11 (gardée dans
+    Nestor seulement : Google Tasks n'a pas de couleur).
 30. **Déplacer un rendez-vous par glisser-déposer** (Prunel) dans la page du mois.
 31. **Rendez-vous répétés** : en créer, et à la modification choisir « seulement celui-ci »
     ou « celui-ci et les suivants » (aujourd'hui chaque occurrence est un rendez-vous à part).

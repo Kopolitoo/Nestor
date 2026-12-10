@@ -388,9 +388,11 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                 return self._json(503, {"ok": False, "reponse": "Agenda désactivé."})
             try:
                 if methode == "GET" and p == ["agenda", "agendas"]:
-                    from .agenda import COULEURS
+                    from .agenda import COULEURS, COULEUR_TACHES, TACHES
                     return self._json(200, {"ok": True, "agendas": agenda.agendas(),
-                                            "taches_masquees": ":taches" in agenda.masques,
+                                            "taches_masquees": TACHES in agenda.masques,
+                                            "taches_couleur": agenda.couleur(TACHES),
+                                            "taches_couleur_defaut": COULEUR_TACHES,
                                             "couleurs": [{"id": k, "nom": n, "hex": h}
                                                          for k, (n, h) in COULEURS.items()]})
                 if methode == "GET" and p == ["agenda", "evenements"]:

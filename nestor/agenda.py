@@ -50,6 +50,8 @@ COULEURS = {"1": ("Lavande", "#7986cb"), "2": ("Sauge", "#33b679"), "3": ("Raisi
             "10": ("Basilic", "#0b8043"), "11": ("Tomate", "#d50000")}
 _COULEUR_PAR_NOM = {nom.casefold(): cle for cle, (nom, _) in COULEURS.items()}
 FICHIER_REGLAGES = ".reglages.json"     # agendas masqués, couleurs choisies
+TACHES = ":taches"                      # les tâches dans la page (pas un vrai agenda)
+COULEUR_TACHES = "#ff1a1a"              # rouge vif, par défaut
 
 
 @dataclass
@@ -203,6 +205,8 @@ class Agenda:
         return out
 
     def couleur(self, chemin: str) -> str:
+        if chemin == TACHES:            # gardée ici seulement : Google n'a pas de couleur de tâche
+            return self.couleurs_choisies.get(chemin) or COULEUR_TACHES
         return self.couleurs_choisies.get(chemin) or self.couleurs.get(chemin, "")
 
     # ------------------------------------------------------------ réglages (masqués, couleurs)
@@ -225,7 +229,7 @@ class Agenda:
     def regler(self, chemin: str, masque: bool | None = None, couleur: str | None = None) -> None:
         """Montrer / cacher un agenda (chemin « :taches » : les tâches dans la page), changer
         sa couleur (« #rrggbb », « » : celle de Google)."""
-        if chemin != ":taches":
+        if chemin != TACHES:
             self._fichier(chemin)
         with self._verrou:
             if masque is not None:
