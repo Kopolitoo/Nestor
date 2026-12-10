@@ -8,8 +8,11 @@ identifiant Google (`<!--gc:…-->`), et un instantané de la dernière synchro 
   recopiés tels quels : ce qui change ici y est remplacé par la version de Google.
 - Seuls les rendez-vous d'une fenêtre (30 jours passés, ~13 mois à venir) sont comparés ; les
   plus anciens restent dans les fichiers sans être touchés.
-- Rendez-vous répétés : chaque occurrence est une ligne (modifier ou supprimer une ligne ne
-  touche que cette occurrence dans Google).
+- Rendez-vous répétés : Google donne la série (sa règle RRULE et ses jours retirés EXDATE),
+  qui est une seule ligne ici (« Répétition : », « Sauf : »). Une occurrence modifiée dans
+  Google arrive à part, avec « Remplace : » (son début prévu) ; une occurrence supprimée
+  dans Google devient un jour retiré de la série. Les anciennes copies d'occurrences (avant
+  les séries) sont retirées dès qu'arrive leur série.
 """
 
 from __future__ import annotations
@@ -17,9 +20,10 @@ from __future__ import annotations
 import html
 import logging
 import re
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from urllib.parse import quote
 
+from . import repetition as rep
 from .agenda import COULEURS, Agenda, Evenement
 
 log = logging.getLogger("nestor.google")
@@ -29,6 +33,7 @@ PORTEE = "https://www.googleapis.com/auth/calendar"
 PASSE = timedelta(days=30)
 AVENIR = timedelta(days=400)
 _LECTURE = {"reader", "freeBusyReader"}
+FUSEAU_PAR_DEFAUT = "Europe/Paris"           # si Google ne dit pas celui de l'agenda
 
 
 class ApiAgenda:
@@ -59,7 +64,9 @@ class ApiAgenda:
     def evenements(self, agenda_id: str, debut: datetime, fin: datetime) -> list[dict]:
         out, jeton = [], None
         while True:
-            params = {"singleEvents": "true", "maxResults": 2500, "showDeleted": "false",
+            # Les séries entières (pas leurs occurrences) ; avec les occurrences supprimées
+            # d'une série (status « cancelled »), que Google donne quand même.
+            params = {"singleEvents": "false", "maxResults": 2500, "showDeleted": "false",
                       "timeMin": _rfc(debut), "timeMax": _rfc(fin)}
             if jeton:
                 params["pageToken"] = jeton
@@ -105,15 +112,50 @@ def _local(valeur: dict) -> tuple[datetime, bool]:
     return d.astimezone().replace(tzinfo=None, second=0, microsecond=0), False
 
 
-def depuis_google(g: dict) -> Evenement:
+def _exdates(ligne: str) -> list[datetime]:
+    """« EXDATE;TZID=Europe/Paris:20261215T080000,… », « EXDATE;VALUE=DATE:20261215 » ou
+    « EXDATE:20261215T070000Z » -> débuts en heure locale."""
+    out = []
+    for v in ligne.partition(":")[2].split(","):
+        v = v.strip()
+        try:
+            if re.fullmatch(r"\d{8}", v):
+                out.append(datetime.strptime(v, "%Y%m%d"))
+            elif v.endswith("Z"):
+                d = datetime.strptime(v, "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+                out.append(d.astimezone().replace(tzinfo=None))
+            else:                               # heure du fuseau de l'agenda (supposé local)
+                out.append(datetime.strptime(v, "%Y%m%dT%H%M%S"))
+        except ValueError:
+            log.warning("Jour retiré non compris : %s", v)
+    return out
+
+
+def depuis_google(g: dict, annulees: list[datetime] | None = None) -> Evenement:
+    """`annulees` : occurrences de cette série supprimées dans Google (jours retirés)."""
     debut, journee = _local(g.get("start") or {})
     fin, _ = _local(g.get("end") or g.get("start") or {})
     if fin <= debut:
         fin = debut + (timedelta(days=1) if journee else timedelta(0))
     titre = re.sub(r"\s+", " ", g.get("summary") or "").strip() or "(sans titre)"
     couleur = str(g.get("colorId") or "")
-    return Evenement(titre, debut, fin, journee, re.sub(r"\s+", " ", g.get("location") or "").strip(),
-                     _texte(g.get("description") or ""), couleur=couleur if couleur in COULEURS else "")
+    e = Evenement(titre, debut, fin, journee, re.sub(r"\s+", " ", g.get("location") or "").strip(),
+                  _texte(g.get("description") or ""), couleur=couleur if couleur in COULEURS else "")
+    sauf = set(annulees or [])
+    for ligne in g.get("recurrence") or []:
+        if ligne.upper().startswith("RRULE:"):
+            e.repetition = rep.normaliser(ligne)
+        elif ligne.upper().startswith("EXDATE"):
+            sauf.update(_exdates(ligne))
+    if e.repetition:
+        e.sauf = tuple(sorted(sauf))
+    if g.get("recurringEventId") and g.get("originalStartTime"):
+        e.remplace = _local(g["originalStartTime"])[0]
+    return e
+
+
+def _quand(d: datetime, journee: bool) -> str:
+    return d.strftime("%Y-%m-%d" if journee else "%Y-%m-%dT%H:%M")
 
 
 def etat(e: Evenement) -> dict:
@@ -122,19 +164,40 @@ def etat(e: Evenement) -> dict:
          "fin": e.fin.strftime("%Y-%m-%dT%H:%M")}
     if e.couleur:                   # absente si vide : les instantanés d'avant restent égaux
         d["couleur"] = e.couleur
+    if e.repetition:                # (de même pour les séries)
+        d["repetition"] = rep.normaliser(e.repetition)
+        if e.sauf:
+            d["sauf"] = sorted({_quand(s, e.journee) for s in e.sauf})
+    if e.remplace:
+        d["remplace"] = _quand(e.remplace, e.journee)
     return d
 
 
-def corps_google(e: Evenement) -> dict:
+def corps_google(e: Evenement, fuseau: str = FUSEAU_PAR_DEFAUT, etait_serie: bool = False) -> dict:
     if e.journee:
         debut = {"date": e.debut.strftime("%Y-%m-%d"), "dateTime": None}
         fin = {"date": e.fin.strftime("%Y-%m-%d"), "dateTime": None}
     else:
         debut = {"dateTime": _rfc(e.debut), "date": None}
         fin = {"dateTime": _rfc(e.fin), "date": None}
-    return {"summary": e.titre, "location": e.lieu or None,
-            "description": e.description or None, "start": debut, "end": fin,
-            "colorId": e.couleur or None}
+    corps = {"summary": e.titre, "location": e.lieu or None,
+             "description": e.description or None, "start": debut, "end": fin,
+             "colorId": e.couleur or None}
+    regle = rep.lire_ou_rien(e.repetition)
+    if e.repetition:
+        # Une série : Google veut le fuseau horaire pour la dérouler.
+        if not e.journee:
+            debut["timeZone"] = fin["timeZone"] = fuseau
+        lignes = [regle.pour_google(e.journee) if regle else "RRULE:" + e.repetition]
+        if e.sauf:
+            if e.journee:
+                lignes.append("EXDATE;VALUE=DATE:" + ",".join(f"{s:%Y%m%d}" for s in sorted(e.sauf)))
+            else:
+                lignes.append(f"EXDATE;TZID={fuseau}:" + ",".join(f"{s:%Y%m%dT%H%M%S}" for s in sorted(e.sauf)))
+        corps["recurrence"] = lignes
+    elif etait_serie:
+        corps["recurrence"] = []                # n'est plus répété
+    return corps
 
 
 def _sans_vides(corps: dict) -> dict:
@@ -148,23 +211,58 @@ def _sans_vides(corps: dict) -> dict:
     return out
 
 
+def _dans_fenetre(e: Evenement, debut_f: datetime, fin_f: datetime) -> bool:
+    """Commence dans la fenêtre ; une série : commence avant sa fin et n'est pas finie avant."""
+    if not e.repetition:
+        return debut_f <= e.debut < fin_f
+    if e.debut >= fin_f:
+        return False
+    regle = rep.lire_ou_rien(e.repetition)
+    if regle is None:
+        return True
+    return any(d >= debut_f for d in _premieres(regle, e.debut, debut_f))
+
+
+def _premieres(regle: rep.Regle, debut: datetime, apres: datetime):
+    for d in regle.occurrences(debut):
+        yield d
+        if d >= apres:
+            return
+
+
 def synchroniser_agenda(agenda: Agenda, chemin: str, api: ApiAgenda, agenda_id: str,
                         instantane: dict, lecture_seule: bool,
-                        maintenant: datetime | None = None) -> tuple[dict, dict]:
+                        maintenant: datetime | None = None,
+                        fuseau: str = FUSEAU_PAR_DEFAUT) -> tuple[dict, dict]:
     """Synchronise un agenda ; renvoie (nouvel instantané, compte des changements)."""
     maintenant = maintenant or datetime.now()
     debut_f = datetime.combine((maintenant - PASSE).date(), time(0))
     fin_f = datetime.combine((maintenant + AVENIR).date(), time(0))
     compte = {"vers_google": 0, "depuis_google": 0}
     tous = agenda.elements(chemin)
-    locaux = [e for e in tous if debut_f <= e.debut < fin_f]
-    distants = {g["id"]: g for g in api.evenements(agenda_id, debut_f, fin_f)
+    recus = api.evenements(agenda_id, debut_f, fin_f)
+    distants = {g["id"]: g for g in recus
                 if g.get("status") != "cancelled" and (g.get("start") or {})}
+    # Occurrences supprimées dans Google : des jours retirés de leur série.
+    annulees: dict[str, list[datetime]] = {}
+    for g in recus:
+        if g.get("status") == "cancelled" and g.get("recurringEventId") and g.get("originalStartTime"):
+            annulees.setdefault(g["recurringEventId"], []).append(_local(g["originalStartTime"])[0])
+    series = {gid for gid, g in distants.items() if g.get("recurrence")}
     nouvel: dict[str, dict] = {}
     modifs: dict[str, Evenement | None] = {}
     identifiants: list[tuple[int, str, str]] = []
+    # Anciennes copies d'occurrences (« série_20261215T070000Z ») dont la série est arrivée :
+    # retirées (une occurrence modifiée dans Google revient à part, avec « Remplace : »).
+    for e in tous:
+        if e.gid and not e.repetition and not e.remplace and e.gid not in distants \
+                and e.gid.rpartition("_")[0] in series:
+            modifs[e.gid] = None
+            compte["depuis_google"] += 1
+    locaux = [e for e in tous if _dans_fenetre(e, debut_f, fin_f) and e.gid not in modifs]
     # Un rendez-vous commencé avant la fenêtre peut encore y être renvoyé par Google : déjà ici.
-    vus: set[str] = {e.gid for e in tous if e.gid and not debut_f <= e.debut < fin_f}
+    vus: set[str] = {e.gid for e in tous if e.gid and (e.gid in modifs
+                                                       or not _dans_fenetre(e, debut_f, fin_f))}
 
     def prendre_google(gid: str, G_ev: Evenement):
         modifs[gid] = G_ev
@@ -177,7 +275,7 @@ def synchroniser_agenda(agenda: Agenda, chemin: str, api: ApiAgenda, agenda_id: 
             if lecture_seule:
                 continue                            # ajouté à la main : reste ici seulement
             try:
-                g = api.inserer(agenda_id, _sans_vides(corps_google(e)))
+                g = api.inserer(agenda_id, _sans_vides(corps_google(e, fuseau)))
             except Exception as ex:
                 log.warning("Rendez-vous non envoyé à Google (%s) : %s", e.titre, ex)
                 continue
@@ -193,7 +291,7 @@ def synchroniser_agenda(agenda: Agenda, chemin: str, api: ApiAgenda, agenda_id: 
                 modifs[e.gid] = None
                 compte["depuis_google"] += 1
             continue                                # inconnu : on n'y touche pas
-        G_ev = depuis_google(g)
+        G_ev = depuis_google(g, annulees.get(e.gid))
         G = etat(G_ev)
         if L == G:
             nouvel[e.gid] = L
@@ -201,7 +299,7 @@ def synchroniser_agenda(agenda: Agenda, chemin: str, api: ApiAgenda, agenda_id: 
             prendre_google(e.gid, G_ev)             # changé dans Google (ou agenda en lecture)
         else:                                       # changé ici (ou des deux côtés) : ici gagne
             try:
-                api.modifier(agenda_id, e.gid, corps_google(e))
+                api.modifier(agenda_id, e.gid, corps_google(e, fuseau, bool(g.get("recurrence"))))
                 nouvel[e.gid] = L
                 compte["vers_google"] += 1
             except Exception as ex:                 # Google refuse (anniversaire…) : sa version
@@ -219,7 +317,7 @@ def synchroniser_agenda(agenda: Agenda, chemin: str, api: ApiAgenda, agenda_id: 
                 continue
             except Exception as ex:
                 log.warning("Suppression refusée par Google : %s", ex)
-        G_ev = depuis_google(g)
+        G_ev = depuis_google(g, annulees.get(gid))
         G_ev.gid = gid
         nouveaux.append(G_ev)
         nouvel[gid] = etat(G_ev)
@@ -248,6 +346,7 @@ def suivre_agendas(agenda: Agenda, api: ApiAgenda, etat_agendas: dict) -> None:
             log.info("Nouvel agenda Google suivi : %s", chemin)
         etat_agendas[chemin]["lecture_seule"] = a.get("accessRole") in _LECTURE
         etat_agendas[chemin]["couleur"] = a.get("backgroundColor") or ""
+        etat_agendas[chemin]["fuseau"] = a.get("timeZone") or FUSEAU_PAR_DEFAUT
         # Couleur choisie dans Nestor : envoyée à Google (elle ne reste ici qu'en cas d'échec).
         choisie = agenda.couleurs_choisies.get(chemin)
         if choisie and choisie != etat_agendas[chemin]["couleur"]:

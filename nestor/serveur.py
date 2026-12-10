@@ -51,8 +51,11 @@ Adresses (réponses en JSON) :
   POST /notes/partager {chemin, canal: "whatsapp"|"email", faits} -> ouvre WhatsApp / le courrier
   GET  /agenda                        -> page de l'agenda (mois)
   GET  /agenda/agendas, /agenda/evenements?debut=AAAA-MM-JJ&fin=AAAA-MM-JJ
-  POST /agenda/ajouter {agenda, titre, date, heure, duree (min), journee, lieu},
-       /agenda/supprimer {chemin, ligne, titre}
+  POST /agenda/ajouter {agenda, titre, date, heure, duree (min), journee, lieu, repetition},
+       /agenda/modifier {chemin, ligne, ancien_titre, …, repetition, occurrence, portee},
+       /agenda/supprimer {chemin, ligne, titre, occurrence, portee}
+       (série : occurrence = début prévu de celle ouverte, « AAAA-MM-JJTHH:MM » ;
+        portee = une | suivantes | toutes ; repetition = règle RRULE, « » = une seule fois)
   GET  /google/etat                   -> {client, connecte, connexion_en_cours, erreur, derniere}
   POST /google/connecter, /google/synchroniser, /google/deconnecter  (Google Tasks, facultatif)
   POST /reglages/tuya/qr {code}, /reglages/tuya/annuler, /reglages/tuya/ajouter {ref}
@@ -119,6 +122,12 @@ def _quand_rdv(corps: dict) -> tuple[datetime, datetime | None, bool]:
     else:
         fin = debut + timedelta(minutes=max(5, min(24 * 60, int(corps.get("duree") or 60))))
     return debut, fin, False
+
+
+def _occurrence(corps: dict) -> datetime | None:
+    """Début prévu de l'occurrence d'une série qu'on a ouverte (« AAAA-MM-JJTHH:MM »)."""
+    texte = str(corps.get("occurrence") or "").strip()
+    return datetime.fromisoformat(texte) if texte else None
 
 
 def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
@@ -428,11 +437,15 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                                   couleur=str(corps.get("couleur") or ""))
                     vers = str(corps.get("agenda") or "Principal")
                     if p[1] == "ajouter":
-                        ev = agenda.ajouter(vers, **champs)
+                        ev = agenda.ajouter(vers, repetition=str(corps.get("repetition") or ""), **champs)
                         fait = "ajouté"
                     else:
                         ev = agenda.modifier(str(corps.get("chemin") or ""), int(corps.get("ligne")),
-                                             str(corps.get("ancien_titre") or ""), vers, **champs)
+                                             str(corps.get("ancien_titre") or ""), vers,
+                                             repetition=str(corps["repetition"]) if "repetition" in corps
+                                             and corps["repetition"] is not None else None,
+                                             occurrence=_occurrence(corps),
+                                             portee=str(corps.get("portee") or "toutes"), **champs)
                         fait = "modifié"
                     quand = "toute la journée" if journee else f"à {ev.debut:%H:%M}"
                     return self._json(200, {"ok": True, "date": f"{ev.debut:%Y-%m-%d}", "reponse":
@@ -445,9 +458,12 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                                   couleur=str(couleur) if couleur is not None else None)
                     return self._json(200, {"ok": True})
                 if methode == "POST" and p == ["agenda", "supprimer"]:
+                    portee = str(corps.get("portee") or "toutes")
                     ev = agenda.supprimer(str(corps.get("chemin") or ""), int(corps.get("ligne")),
-                                          str(corps.get("titre") or ""))
-                    return self._json(200, {"ok": True, "reponse": f"« {ev.titre} » supprimé."})
+                                          str(corps.get("titre") or ""), _occurrence(corps), portee)
+                    quoi = {"une": " (ce jour-là)", "suivantes": " (ce jour-là et les suivants)"}
+                    return self._json(200, {"ok": True, "reponse": f"« {ev.titre} » supprimé"
+                                            f"{quoi.get(portee, '') if ev.repetition else ''}."})
             except RefusNote as e:
                 return self._json(200, {"ok": False, "reponse": str(e)})
             except (TypeError, ValueError):

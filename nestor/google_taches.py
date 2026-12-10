@@ -397,7 +397,7 @@ class Google:
         for chemin, x in agendas.items():
             x["instantane"], compte = google_agenda.synchroniser_agenda(
                 self.agenda, chemin, api, x["google"], x["instantane"],
-                bool(x.get("lecture_seule")))
+                bool(x.get("lecture_seule")), fuseau=x.get("fuseau") or google_agenda.FUSEAU_PAR_DEFAUT)
             self._enregistrer_etat()
             self._dates_fichiers["agenda:" + chemin] = self._date_fichier("agenda:" + chemin)
             for k in total:

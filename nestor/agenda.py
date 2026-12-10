@@ -11,6 +11,11 @@ suivantes, décalées de deux espaces :
     - 2026-12-25 Noël                                  (toute la journée)
     - 2026-12-24..2026-12-26 Vacances                  (plusieurs jours entiers)
     - 2026-12-31 22:00..2027-01-01 02:00 Réveillon     (à cheval sur deux jours)
+    - 2026-01-13 08:00-09:00 Kiné                      (répété : voir repetition.py)
+      Répétition : FREQ=WEEKLY;BYDAY=TU
+      Sauf : 2026-12-22 08:00                          (occurrences retirées)
+    - 2026-11-24 21:00-22:00 Kiné <!--gc:abc_20261124T190000Z-->
+      Remplace : 2026-11-24 20:00                      (occurrence modifiée dans Google)
 
 Un rendez-vous copié dans Google Agenda garde son identifiant en commentaire
 (`<!--gc:…-->`), invisible dans tout lecteur Markdown. Le fichier est récrit trié par
@@ -28,6 +33,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
+from . import repetition as rep
 from .notes import Carnet, RefusNote, _nettoyer_nom, dossier_documents
 
 log = logging.getLogger("nestor.agenda")
@@ -43,6 +49,9 @@ _ID = re.compile(r"\s*<!--gc:([A-Za-z0-9_@.-]+)-->\s*$")
 _SUITE = re.compile(r"^(?: {2,}|\t)(\S.*)$")
 _LIEU = "Lieu : "
 _COULEUR = "Couleur : "
+_REPETITION = "Répétition : "
+_SAUF = "Sauf : "
+_REMPLACE = "Remplace : "
 # Les 11 couleurs d'un rendez-vous dans Google Agenda (colorId 1 à 11), avec leur nom.
 COULEURS = {"1": ("Lavande", "#7986cb"), "2": ("Sauge", "#33b679"), "3": ("Raisin", "#8e24aa"),
             "4": ("Flamant", "#e67c73"), "5": ("Banane", "#f6bf26"), "6": ("Mandarine", "#f4511e"),
@@ -67,6 +76,25 @@ class Evenement:
     chemin: str = ""                # l'agenda (nom du fichier)
     ligne: int = -1
     derniere: int = -1
+    repetition: str = ""            # règle (repetition.py) ; « » : une seule fois
+    sauf: tuple[datetime, ...] = () # occurrences retirées de la série
+    remplace: datetime | None = None  # occurrence d'une série Google que celui-ci remplace
+    occurrence: datetime | None = None  # (déroulé) début prévu de cette occurrence
+
+    def occurrences(self, jusqua: datetime) -> list[datetime]:
+        """Débuts des occurrences avant `jusqua` (sans les retirées) ; une seule si pas répété."""
+        if not self.repetition:
+            return [self.debut] if self.debut < jusqua else []
+        regle = rep.lire_ou_rien(self.repetition)
+        if regle is None:                       # règle non gérée : la première seulement
+            return [self.debut] if self.debut < jusqua else []
+        out = []
+        for d in regle.occurrences(self.debut):
+            if d >= jusqua:
+                break
+            if d not in self.sauf:
+                out.append(d)
+        return out
 
     def lignes(self) -> list[str]:
         d = self.debut
@@ -80,6 +108,9 @@ class Evenement:
         premiere = f"- {quand} {self.titre}" + (f" <!--gc:{self.gid}-->" if self.gid else "")
         suite = ([_LIEU + self.lieu] if self.lieu else []) + \
             ([_COULEUR + COULEURS[self.couleur][0]] if self.couleur in COULEURS else []) + \
+            ([_REPETITION + self.repetition] if self.repetition else []) + \
+            ([_SAUF + ", ".join(_quand(d, self.journee) for d in sorted(self.sauf))] if self.sauf else []) + \
+            ([_REMPLACE + _quand(self.remplace, self.journee)] if self.remplace else []) + \
             [l for l in self.description.split("\n") if l.strip()]
         return [premiere] + [f"  {l}" for l in suite]
 
@@ -89,6 +120,10 @@ class Evenement:
                 "description": self.description, "journee": self.journee,
                 "couleur": COULEURS[self.couleur][1] if self.couleur in COULEURS else "",
                 "couleur_id": self.couleur,
+                "repetition": self.repetition,
+                "repetition_texte": rep.decrire(self.repetition, self.debut, self.journee),
+                "occurrence": self.occurrence.strftime("%Y-%m-%dT%H:%M") if self.occurrence else "",
+                "remplace": bool(self.remplace),
                 "debut": self.debut.strftime("%Y-%m-%dT%H:%M"),
                 "fin": self.fin.strftime("%Y-%m-%dT%H:%M")}
 
@@ -110,11 +145,23 @@ def _lire_evenements(lignes: list[str], chemin: str) -> tuple[list[str], list[Ev
         while j < len(lignes) and (s := _SUITE.match(lignes[j])):
             suite.append(s.group(1).strip())
             j += 1
-        if suite and suite[0].startswith(_LIEU):
-            ev.lieu = suite.pop(0)[len(_LIEU):].strip()
-        if suite and suite[0].startswith(_COULEUR) and \
-                suite[0][len(_COULEUR):].strip().casefold() in _COULEUR_PAR_NOM:
-            ev.couleur = _COULEUR_PAR_NOM[suite.pop(0)[len(_COULEUR):].strip().casefold()]
+        while suite:                            # Lieu, Couleur, Répétition, Sauf, Remplace
+            s = suite[0]
+            v = s.partition(" : ")[2].strip()
+            if s.startswith(_LIEU) and not ev.lieu:
+                ev.lieu = v
+            elif s.startswith(_COULEUR) and v.casefold() in _COULEUR_PAR_NOM and not ev.couleur:
+                ev.couleur = _COULEUR_PAR_NOM[v.casefold()]
+            elif s.startswith(_REPETITION) and v and not ev.repetition:
+                ev.repetition = rep.normaliser(v)
+            elif s.startswith(_SAUF) and not ev.sauf and \
+                    all(_lire_quand(x) for x in v.split(",")):
+                ev.sauf = tuple(sorted(_lire_quand(x) for x in v.split(",")))
+            elif s.startswith(_REMPLACE) and _lire_quand(v) and not ev.remplace:
+                ev.remplace = _lire_quand(v)
+            else:
+                break
+            suite.pop(0)
         ev.description = "\n".join(suite)
         ev.derniere = j - 1
         evenements.append(ev)
@@ -158,6 +205,39 @@ def _evenement(m, chemin: str, ligne: int) -> Evenement | None:
 
 
 _HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def _quand(d: datetime, journee: bool) -> str:
+    return f"{d:%Y-%m-%d}" if journee and d.time() == time(0) else f"{d:%Y-%m-%d %H:%M}"
+
+
+def deroules(evenements: list[Evenement], jusqua: datetime) -> list[Evenement]:
+    """Les rendez-vous, chaque série déroulée en ses occurrences (avant `jusqua`), sans
+    celles retirées ni celles remplacées par une occurrence modifiée dans Google."""
+    remplacees: dict[str, set[datetime]] = {}
+    for e in evenements:
+        if e.gid and e.remplace:
+            remplacees.setdefault(e.gid.rpartition("_")[0], set()).add(e.remplace)
+    out = []
+    for e in evenements:
+        if not e.repetition:
+            out.append(e)
+            continue
+        duree = e.fin - e.debut
+        autres = remplacees.get(e.gid or "", set())
+        out += [replace(e, debut=d, fin=d + duree, occurrence=d)
+                for d in e.occurrences(jusqua) if d not in autres]
+    return out
+
+
+def _lire_quand(texte: str) -> datetime | None:
+    texte = texte.strip()
+    for f in ("%Y-%m-%d %H:%M", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(texte, f)
+        except ValueError:
+            pass
+    return None
 
 
 def _heure(t: str) -> time:
@@ -280,12 +360,13 @@ class Agenda:
                 evs = self.elements(a["chemin"])
             except (RefusNote, OSError):
                 continue
-            out += [e for e in evs if e.debut < f and (e.fin > d or e.debut >= d)]
+            out += [e for e in deroules(evs, f) if e.debut < f and (e.fin > d or e.debut >= d)]
         return sorted(out, key=lambda e: (e.debut, not e.journee, e.titre.casefold()))
 
     # ------------------------------------------------------------ écriture
     def _nouveau(self, chemin: str, titre: str, debut: datetime, fin: datetime | None,
-                 journee: bool, lieu: str, description: str, couleur: str = "") -> Evenement:
+                 journee: bool, lieu: str, description: str, couleur: str = "",
+                 repetition: str = "") -> Evenement:
         """Vérifie et met en forme un rendez-vous (pas encore écrit)."""
         titre = re.sub(r"\s+", " ", str(titre or "")).strip(" .")
         if not titre:
@@ -304,13 +385,20 @@ class Agenda:
         description = "\n".join(l.rstrip() for l in str(description or "").strip().splitlines())
         if couleur and couleur not in COULEURS:
             raise RefusNote("Couleur inconnue.")
+        repetition = str(repetition or "").strip()
+        if repetition:
+            try:
+                repetition = str(rep.Regle.lire(repetition))
+            except rep.RegleInconnue:
+                raise RefusNote("Répétition non comprise.") from None
         return Evenement(titre[0].upper() + titre[1:], debut, fin, journee,
-                         re.sub(r"\s+", " ", str(lieu or "")).strip(), description, couleur=couleur)
+                         re.sub(r"\s+", " ", str(lieu or "")).strip(), description, couleur=couleur,
+                         repetition=repetition)
 
     def ajouter(self, chemin: str, titre: str, debut: datetime, fin: datetime | None = None,
                 journee: bool = False, lieu: str = "", description: str = "",
-                couleur: str = "") -> Evenement:
-        ev = self._nouveau(chemin, titre, debut, fin, journee, lieu, description, couleur)
+                couleur: str = "", repetition: str = "") -> Evenement:
+        ev = self._nouveau(chemin, titre, debut, fin, journee, lieu, description, couleur, repetition)
         with self._verrou:
             f, entete, fl, evenements = self._lire(chemin)
             ev.chemin = f.stem
@@ -318,44 +406,120 @@ class Agenda:
         log.info("Rendez-vous ajouté : %s %s", ev.titre, ev.debut)
         return ev
 
+    def _trouver(self, evenements: list[Evenement], ligne: int, titre: str, quoi: str) -> Evenement:
+        e = next((e for e in evenements if e.ligne == int(ligne)
+                  and e.titre == str(titre or "").strip()), None)
+        if e is None:
+            raise RefusNote(f"L'agenda a changé entre-temps : rien n'a été {quoi}.")
+        return e
+
     def modifier(self, chemin: str, ligne: int, ancien_titre: str, vers: str, titre: str,
                  debut: datetime, fin: datetime | None = None, journee: bool = False,
-                 lieu: str = "", description: str = "", couleur: str = "") -> Evenement:
+                 lieu: str = "", description: str = "", couleur: str = "",
+                 repetition: str | None = None, occurrence: datetime | None = None,
+                 portee: str = "toutes") -> Evenement:
         """Modifie un rendez-vous (repéré par sa ligne et son titre) ; `vers` : son agenda,
-        le même ou un autre (il y est alors déplacé, et recréé dans l'agenda Google voulu)."""
+        le même ou un autre (il y est alors déplacé, et recréé dans l'agenda Google voulu).
+        Dans une série, `occurrence` (le début prévu de celle qu'on a ouverte) et `portee` :
+        « une » (seulement celle-ci), « suivantes » (celle-ci et les suivantes), « toutes ».
+        `repetition` : la nouvelle règle (« » : plus répété ; None : garder)."""
         if chemin in self.lecture_seule:
             raise RefusNote(f"L'agenda « {chemin} » ne peut être modifié que dans Google.")
-        ev = self._nouveau(vers or chemin, titre, debut, fin, journee, lieu, description, couleur)
+        if portee not in ("une", "suivantes", "toutes"):
+            raise RefusNote("Portée inconnue.")
+        vers = vers or chemin
+        ev = self._nouveau(vers, titre, debut, fin, journee, lieu, description, couleur,
+                           repetition or "")
         with self._verrou:
             f, entete, fl, evenements = self._lire(chemin)
-            ancien = next((e for e in evenements if e.ligne == int(ligne)
-                           and e.titre == str(ancien_titre or "").strip()), None)
-            if ancien is None:
-                raise RefusNote("L'agenda a changé entre-temps : rien n'a été modifié.")
-            if not vers or vers == chemin:
-                ev.gid, ev.chemin = ancien.gid, f.stem
+            ancien = self._trouver(evenements, ligne, ancien_titre, "modifié")
+            serie = bool(ancien.repetition) and occurrence is not None
+            if serie and portee == "suivantes" and occurrence <= ancien.debut:
+                portee = "toutes"
+            nouveau_seul = False                # ev est un nouveau rendez-vous, l'ancien reste
+            if serie and portee == "une":
+                ancien.sauf = tuple(sorted(set(ancien.sauf) | {occurrence}))
+                ev.repetition, nouveau_seul = "", True
+            elif serie and portee == "suivantes":
+                regle = rep.Regle.lire(ancien.repetition)
+                avant = sum(1 for d in regle.occurrences(ancien.debut) if d < occurrence) \
+                    if regle.compte else 0
+                ancien.repetition = str(replace(regle, compte=None,
+                                                jusqu_au=occurrence - timedelta(seconds=1)))
+                decalage = ev.debut - occurrence
+                if repetition is None or rep.normaliser(repetition) == str(regle):
+                    ev.repetition = str(replace(regle, compte=regle.compte - avant)) \
+                        if regle.compte else str(regle)
+                ev.sauf = tuple(s + decalage for s in ancien.sauf if s >= occurrence)
+                ancien.sauf = tuple(s for s in ancien.sauf if s < occurrence)
+                nouveau_seul = True
+            elif serie and (repetition is None or repetition):
+                # Toute la série : décalée comme l'occurrence ouverte.
+                decalage = ev.debut - occurrence
+                duree = ev.fin - ev.debut
+                ev.debut = ancien.debut + decalage
+                ev.fin = ev.debut + duree
+                ev.sauf = tuple(s + decalage for s in ancien.sauf)
+                if repetition is None:
+                    ev.repetition = ancien.repetition
+            elif repetition is None:
+                ev.repetition, ev.sauf = ancien.repetition, ancien.sauf
+            if nouveau_seul:
+                ev.chemin = vers
+                if vers == chemin:
+                    self._ecrire(f, entete, fl, evenements + [ev])
+                else:
+                    f2, entete2, fl2, evenements2 = self._lire(vers)
+                    ev.chemin = f2.stem
+                    self._ecrire(f2, entete2, fl2, evenements2 + [ev])
+                    self._ecrire(f, entete, fl, evenements)
+            elif vers == chemin:
+                ev.gid, ev.chemin, ev.remplace = ancien.gid, f.stem, ancien.remplace
                 evenements[evenements.index(ancien)] = ev
                 self._ecrire(f, entete, fl, evenements)
             else:
                 f2, entete2, fl2, evenements2 = self._lire(vers)
                 ev.chemin = f2.stem
                 self._ecrire(f2, entete2, fl2, evenements2 + [ev])
-                evenements.remove(ancien)
+                self._retirer(evenements, ancien)
                 self._ecrire(f, entete, fl, evenements)
         log.info("Rendez-vous modifié : %s %s", ev.titre, ev.debut)
         return ev
 
-    def supprimer(self, chemin: str, ligne: int, titre: str) -> Evenement:
+    @staticmethod
+    def _retirer(evenements: list[Evenement], ev: Evenement) -> None:
+        """Retire un rendez-vous ; une série emporte ses occurrences modifiées dans Google ;
+        une occurrence modifiée dans Google est retirée de sa série."""
+        evenements.remove(ev)
+        if ev.gid and ev.repetition:
+            for e in [e for e in evenements if e.gid and e.gid.startswith(ev.gid + "_")]:
+                evenements.remove(e)
+        if ev.gid and ev.remplace:
+            serie = next((e for e in evenements if e.gid == ev.gid.rpartition("_")[0]
+                          and e.repetition), None)
+            if serie is not None:
+                serie.sauf = tuple(sorted(set(serie.sauf) | {ev.remplace}))
+
+    def supprimer(self, chemin: str, ligne: int, titre: str, occurrence: datetime | None = None,
+                  portee: str = "toutes") -> Evenement:
+        """Dans une série : `occurrence` et `portee` comme pour modifier()."""
         if chemin in self.lecture_seule:
             raise RefusNote(f"L'agenda « {chemin} » ne peut être modifié que dans Google.")
         with self._verrou:
             f, entete, fl, evenements = self._lire(chemin)
-            for ev in evenements:
-                if ev.ligne == int(ligne) and ev.titre == str(titre or "").strip():
-                    evenements.remove(ev)
-                    self._ecrire(f, entete, fl, evenements)
-                    return ev
-        raise RefusNote("L'agenda a changé entre-temps : rien n'a été supprimé.")
+            ev = self._trouver(evenements, ligne, titre, "supprimé")
+            serie = bool(ev.repetition) and occurrence is not None
+            if serie and portee == "une":
+                ev.sauf = tuple(sorted(set(ev.sauf) | {occurrence}))
+            elif serie and portee == "suivantes" and occurrence > ev.debut:
+                regle = rep.Regle.lire(ev.repetition)
+                ev.repetition = str(replace(regle, compte=None,
+                                            jusqu_au=occurrence - timedelta(seconds=1)))
+                ev.sauf = tuple(s for s in ev.sauf if s < occurrence)
+            else:
+                self._retirer(evenements, ev)
+            self._ecrire(f, entete, fl, evenements)
+        return ev
 
     def appliquer_synchro(self, chemin: str, modifs: dict, nouveaux: list[Evenement],
                           identifiants: list[tuple[int, str, str]]) -> None:

@@ -153,6 +153,14 @@
   .question { font-size: 1.8rem; text-align: center; margin: 3rem auto 2.5rem; max-width: 70rem; }
   .ouinon { display: flex; justify-content: space-between; gap: 2.5rem; max-width: 70rem; margin: 0 auto; }
   .ouinon button { min-width: 12rem; min-height: 5rem; font-size: 1.5rem; }
+  /* Répétition (dans « Plus d'options ») et question « lequel ? » d'une série. */
+  .choix { display: flex; flex-wrap: wrap; gap: .4rem; margin: .2rem 0 .5rem; align-items: center; }
+  .choix button { min-height: 2.6rem; padding: 0 .8rem; }
+  .choix button.choisi { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .choix input[type=number] { width: 5.5rem; }
+  .question-portee { font-size: 1.3rem; margin: .4rem 0 1rem; }
+  .portees { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; }
+  .portees button { min-height: 4rem; font-size: 1.15rem; }
   @media (max-width: 900px) { #vue-agenda { grid-template-columns: 1fr; } }
   [hidden] { display: none !important; }
 </style>
@@ -186,6 +194,7 @@
         <div class="icones" id="l-icones"></div>
         <div class="l-titre"><span class="carre" id="l-carre"></span><span id="l-titre"></span></div>
         <div class="l-ligne" id="l-quand"></div>
+        <div class="l-ligne" id="l-repetition"></div>
         <div class="l-ligne texte" id="l-lieu"></div>
         <div class="l-ligne texte" id="l-description"></div>
         <div class="l-ligne" id="l-agenda"></div>
@@ -195,6 +204,16 @@
         <div class="icones"><h2 style="margin:0 auto 0 0">Agendas affichés</h2>
           <button id="agendas-fermer" aria-label="Fermer">✖</button></div>
         <div id="liste-agendas"></div>
+      </div>
+      <!-- Dans une série : seulement celui-ci, celui-ci et les suivants, ou tous ? -->
+      <div id="f-portee">
+        <div class="question-portee" id="p-question"></div>
+        <div class="portees">
+          <button id="p-une">Seulement celui-ci</button>
+          <button id="p-suivantes">Celui-ci et les suivants</button>
+          <button id="p-toutes">Tous</button>
+          <button id="p-annuler">✖ Annuler</button>
+        </div>
       </div>
       <!-- Ajouter ou modifier un rendez-vous -->
       <div id="f-edition">
@@ -209,6 +228,22 @@
           <div class="rangee">
             <div class="champ"><label for="f-date-fin">Jusqu'au (plusieurs jours)</label><input id="f-date-fin" type="date"></div>
             <div class="champ"><label for="f-agenda">Agenda</label><select id="f-agenda"></select></div>
+          </div>
+          <div class="champ" id="c-repetition"><label>🔁 Répétition</label>
+            <div class="choix" id="r-freq"></div>
+            <div class="l-ligne" id="r-google" hidden></div>
+            <div id="r-details" hidden>
+              <div class="choix"><span>Tous les</span>
+                <input id="r-intervalle" type="number" min="1" max="99" value="1" aria-label="Tous les combien">
+                <span id="r-unite"></span></div>
+              <div class="choix" id="r-jours"></div>
+              <div class="choix" id="r-mois"></div>
+              <div class="choix"><span>Fin :</span>
+                <button id="r-fin-jamais">Jamais</button>
+                <button id="r-fin-date">Le</button><input id="r-jusqu" type="date" aria-label="Dernier jour">
+                <button id="r-fin-nombre">Après</button><input id="r-compte" type="number" min="1" max="999"
+                  value="10" aria-label="Nombre de fois"><span>fois</span></div>
+            </div>
           </div>
           <div class="champ"><label for="f-lieu">📍 Lieu</label>
             <input id="f-lieu" type="text" maxlength="200" autocomplete="off"></div>
@@ -475,7 +510,7 @@ function dessinerJour() {
     const court = e.journee && dernierJour(e) === e.debut.slice(0, 10) ? "Toute la journée"
       : !e.journee && e.debut.slice(0, 10) === e.fin.slice(0, 10) ? `${heure(e.debut)} – ${heure(e.fin)}`
       : quandTexte(e);
-    bloc.append(el("div", "quand", court), el("div", "titre", e.titre));
+    bloc.append(el("div", "quand", (e.repetition ? "🔁 " : "") + court), el("div", "titre", e.titre));
     const info = [e.lieu ? "📍 " + e.lieu : "", e.description].filter(Boolean).join("\n");
     if (info) bloc.append(el("div", "plus-info", info));
     const actions = el("div", "actions");
@@ -557,6 +592,7 @@ function ouvrirFenetre(mode) {
   $("f-lecture").hidden = mode !== "lecture";
   $("f-edition").hidden = mode !== "edition";
   $("f-agendas").hidden = mode !== "agendas";
+  $("f-portee").hidden = mode !== "portee";
   $("voile").hidden = false;
 }
 function fermer() {
@@ -579,6 +615,7 @@ function voir(e) {
     $("l-carre").style.background = etat.tachesCouleur;
     $("l-titre").textContent = e.titre;
     $("l-quand").textContent = `☐ Tâche · rappel ${quandTexte({ debut: t.rappel, fin: t.rappel }).replace(/ – .*/, "")}`;
+    $("l-repetition").textContent = "";
     $("l-lieu").textContent = "";
     $("l-description").textContent = t.texte.split("\n").slice(1).join("\n");
     $("l-agenda").textContent = "📝 " + t.liste;
@@ -591,6 +628,8 @@ function voir(e) {
     $("l-carre").style.background = couleur(e);
     $("l-titre").textContent = e.titre;
     $("l-quand").textContent = quandTexte(e);
+    $("l-repetition").textContent = e.repetition ? "🔁 " + e.repetition_texte
+      : e.remplace ? "🔁 Changé dans une série (seulement ce jour-là)" : "";
     $("l-lieu").textContent = e.lieu ? "📍 " + e.lieu : "";
     $("l-description").textContent = e.description || "";
     $("l-agenda").textContent = "📅 " + e.agenda + (a && a.lecture_seule ? " (modifiable seulement dans Google)" : "");
@@ -630,6 +669,9 @@ function nouveau(jour) {
   $("f-heure").value = "10:00"; $("f-heure-fin").value = "11:00"; etat.duree = 60;
   remplirAgendas("");
   choisirCouleur("");
+  etat.rep = lireRegle("", $("f-date").value, "");
+  $("c-repetition").hidden = false;
+  dessinerRepetition();
   majJournee();
   options(false);
   ouvrirFenetre("edition");
@@ -651,8 +693,11 @@ function modifier(e) {
   }
   remplirAgendas(e.chemin);
   choisirCouleur(e.couleur_id || "");
+  etat.rep = lireRegle(e.repetition || "", e.debut.slice(0, 10), e.repetition_texte || "");
+  $("c-repetition").hidden = Boolean(e.remplace);
+  dessinerRepetition();
   majJournee();
-  options(Boolean(e.lieu || e.description || e.couleur_id || $("f-date-fin").value));
+  options(Boolean(e.lieu || e.description || e.couleur_id || e.repetition || $("f-date-fin").value));
   ouvrirFenetre("edition");
   $("f-titre").focus();
 }
@@ -674,6 +719,128 @@ function choisirCouleur(id) {
     zone.append(b);
   }
 }
+// ------------------------------------------------------------------ répétition
+const JOURS_RRULE = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
+const JOURS_COURTS = ["lun", "mar", "mer", "jeu", "ven", "sam", "dim"];
+const NOMS_JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
+const FREQS = [["", "Jamais"], ["DAILY", "Chaque jour"], ["WEEKLY", "Chaque semaine"],
+               ["MONTHLY", "Chaque mois"], ["YEARLY", "Chaque année"]];
+const UNITES = { DAILY: ["jour", "jours"], WEEKLY: ["semaine", "semaines"], MONTHLY: ["mois", "mois"],
+                 YEARLY: ["an", "ans"] };
+const jourSemaine = (j) => (jourDe(j).getDay() + 6) % 7;            // 0 = lundi
+const rangDansMois = (j) => Math.floor((jourDe(j).getDate() - 1) / 7) + 1;
+function dernierDuMois(j) { const d = jourDe(j); d.setDate(d.getDate() + 7); return d.getDate() <= 7; }
+// Règle (RRULE) -> réglages de la fenêtre. Une règle que la fenêtre ne sait pas montrer
+// (venue de Google) est gardée telle quelle tant qu'on n'en choisit pas une autre.
+function lireRegle(texte, jour, description) {
+  const r = { freq: "", intervalle: 1, jours: new Set([jourSemaine(jour)]), mois: "jour",
+              fin: "jamais", jusqu: "", untilBrut: "", compte: 10, brut: "", description, jour };
+  r.depart = texte;
+  if (!texte) return r;
+  const c = {};
+  for (const m of texte.split(";")) { const [k, v] = m.split("="); if (k) c[k] = v || ""; }
+  const brut = () => { r.brut = texte; return r; };
+  if (!["DAILY", "WEEKLY", "MONTHLY", "YEARLY"].includes(c.FREQ)) return brut();
+  if (Object.keys(c).some((k) => !["FREQ", "INTERVAL", "BYDAY", "BYMONTHDAY", "COUNT", "UNTIL"].includes(k))) return brut();
+  r.freq = c.FREQ;
+  r.intervalle = Number(c.INTERVAL || 1);
+  r.sansJours = r.freq === "WEEKLY" && c.BYDAY === undefined;
+  if (c.BYDAY !== undefined) {
+    const jours = c.BYDAY.split(",");
+    if (r.freq === "WEEKLY" && jours.every((x) => JOURS_RRULE.includes(x))) {
+      r.jours = new Set(jours.map((x) => JOURS_RRULE.indexOf(x)));
+    } else if (r.freq === "MONTHLY" && jours.length === 1 && jours[0].slice(-2) === JOURS_RRULE[jourSemaine(jour)]
+               && (jours[0] === "-1" + JOURS_RRULE[jourSemaine(jour)] || Number(jours[0].slice(0, -2)) === rangDansMois(jour))) {
+      r.mois = jours[0].startsWith("-1") ? "dernier" : "rang";
+    } else return brut();
+  }
+  if (c.BYMONTHDAY !== undefined && !(r.freq === "MONTHLY" && Number(c.BYMONTHDAY) === jourDe(jour).getDate())) return brut();
+  if (c.COUNT) { r.fin = "nombre"; r.compte = Number(c.COUNT); }
+  if (c.UNTIL) {
+    r.fin = "date"; r.untilBrut = c.UNTIL;
+    r.jusqu = `${c.UNTIL.slice(0, 4)}-${c.UNTIL.slice(4, 6)}-${c.UNTIL.slice(6, 8)}`;
+  }
+  return r;
+}
+// Réglages -> règle (« » : une seule fois).
+function regleTexte() {
+  const r = etat.rep, jour = $("f-date").value;
+  if (r.brut) return r.brut;
+  if (!r.freq) return "";
+  const p = ["FREQ=" + r.freq];
+  const n = Math.max(1, Math.min(99, Math.round(Number($("r-intervalle").value) || 1)));
+  if (n > 1) p.push("INTERVAL=" + n);
+  // (« chaque semaine » sans jour donné : le jour du rendez-vous, comme Google)
+  const memeJour = r.sansJours && r.jours.size === 1 && r.jours.has(jourSemaine(jour));
+  if (r.freq === "WEEKLY" && !memeJour) p.push("BYDAY=" + [...r.jours].sort().map((j) => JOURS_RRULE[j]).join(","));
+  if (r.freq === "MONTHLY" && r.mois !== "jour") {
+    p.push("BYDAY=" + (r.mois === "dernier" ? "-1" : rangDansMois(jour)) + JOURS_RRULE[jourSemaine(jour)]);
+  }
+  if (r.fin === "nombre") p.push("COUNT=" + Math.max(1, Math.round(Number($("r-compte").value) || 1)));
+  if (r.fin === "date" && $("r-jusqu").value) {
+    const v = $("r-jusqu").value;
+    // Une fin venue d'une coupure de série (« …T075959 ») est gardée si le jour n'a pas changé.
+    p.push("UNTIL=" + (r.untilBrut && r.jusqu === v ? r.untilBrut : v.replaceAll("-", "")));
+  }
+  return p.join(";");
+}
+function dessinerRepetition() {
+  const r = etat.rep, jour = $("f-date").value || r.jour;
+  const freq = $("r-freq");
+  freq.replaceChildren(...FREQS.map(([k, nom]) => {
+    const b = el("button", !r.brut && r.freq === k ? "choisi" : null, nom);
+    b.addEventListener("click", () => { r.freq = k; r.brut = ""; dessinerRepetition(); });
+    return b;
+  }));
+  $("r-google").hidden = !r.brut;
+  $("r-google").textContent = r.brut ? `🔁 ${r.description} (réglée dans Google : gardée telle quelle)` : "";
+  $("r-details").hidden = !r.freq || Boolean(r.brut);
+  if (!r.freq || r.brut) return;
+  $("r-intervalle").value = r.intervalle;
+  $("r-unite").textContent = UNITES[r.freq][r.intervalle > 1 ? 1 : 0];
+  const jours = $("r-jours");
+  jours.hidden = r.freq !== "WEEKLY";
+  jours.replaceChildren(...JOURS_COURTS.map((nom, j) => {
+    const b = el("button", r.jours.has(j) ? "choisi" : null, nom);
+    b.setAttribute("aria-label", NOMS_JOURS[j]); b.setAttribute("aria-pressed", String(r.jours.has(j)));
+    b.addEventListener("click", () => {
+      if (r.jours.has(j) && r.jours.size > 1) r.jours.delete(j); else r.jours.add(j);
+      dessinerRepetition(); });
+    return b;
+  }));
+  const mois = $("r-mois");
+  mois.hidden = r.freq !== "MONTHLY";
+  const js = jourSemaine(jour), rang = rangDansMois(jour);
+  const choixMois = [["jour", `Le ${jourDe(jour).getDate()}`]];
+  if (rang <= 4) choixMois.push(["rang", `Le ${rang === 1 ? "1er" : rang + "e"} ${NOMS_JOURS[js]}`]);
+  if (dernierDuMois(jour)) choixMois.push(["dernier", `Le dernier ${NOMS_JOURS[js]}`]);
+  if (!choixMois.some(([k]) => k === r.mois)) r.mois = "jour";
+  mois.replaceChildren(...choixMois.map(([k, nom]) => {
+    const b = el("button", r.mois === k ? "choisi" : null, nom);
+    b.addEventListener("click", () => { r.mois = k; dessinerRepetition(); });
+    return b;
+  }));
+  for (const k of ["jamais", "date", "nombre"]) $("r-fin-" + k).classList.toggle("choisi", r.fin === k);
+  $("r-jusqu").value = r.jusqu; $("r-compte").value = r.compte;
+}
+function finRepetition(k) { etat.rep.fin = k; dessinerRepetition(); }
+// Le jour du rendez-vous change : « chaque semaine le mardi » suit le nouveau jour.
+function suivreJour() {
+  const r = etat.rep, avant = r.jour, jour = $("f-date").value;
+  if (!jour || !avant || jour === avant) return;
+  if (r.jours.size === 1 && r.jours.has(jourSemaine(avant))) r.jours = new Set([jourSemaine(jour)]);
+  r.jour = jour;
+  dessinerRepetition();
+}
+// « Lequel ? » dans une série ; `une` : proposer « Seulement celui-ci ».
+function demanderPortee(e, verbe, une, quoi) {
+  const d = jourDe(e.occurrence);
+  $("p-question").textContent = `${verbe} « ${e.titre} » du ${JOURS[(d.getDay() + 6) % 7]} ${d.getDate()} ${MOIS[d.getMonth()]} : lequel ?`;
+  $("p-une").hidden = !une;
+  etat.portee = quoi;
+  ouvrirFenetre("portee");
+}
+
 function majJournee() {
   const j = $("f-journee").checked;
   $("c-heure").hidden = j; $("c-heure-fin").hidden = j;
@@ -738,11 +905,31 @@ async function valider() {
     date_fin: fin && fin > $("f-date").value ? fin : "",
     heure: $("f-heure").value, heure_fin: $("f-heure-fin").value, journee: $("f-journee").checked,
     lieu: $("f-lieu").value, description: $("f-description").value, couleur: etat.couleurChoisie };
+  if (!(e && e.remplace)) corps.repetition = regleTexte();
   if (e) Object.assign(corps, { chemin: e.chemin, ligne: e.ligne, ancien_titre: e.titre });
-  const r = await action(e ? "/agenda/modifier" : "/agenda/ajouter", corps);
-  if (r.ok) { fermer(); choisir(r.date || $("f-date").value); message(r.reponse, true); }
+  const envoyer = async () => {
+    const r = await action(e ? "/agenda/modifier" : "/agenda/ajouter", corps);
+    if (r.ok) { fermer(); choisir(r.date || $("f-date").value); message(r.reponse, true); }
+  };
+  if (e && e.occurrence) {                    // dans une série : lequel ?
+    // Une autre règle ne peut pas valoir pour un seul jour.
+    const memeRegle = corps.repetition === etat.rep.depart;
+    demanderPortee(e, "Modifier", memeRegle, (portee) => {
+      Object.assign(corps, { occurrence: e.occurrence, portee }); envoyer(); });
+    return;
+  }
+  envoyer();
 }
 function demanderSuppression(e) {
+  if (e.occurrence) {                         // dans une série : lequel ?
+    demanderPortee(e, "Supprimer", true, async (portee) => {
+      fermer();
+      const r = await action("/agenda/supprimer", { chemin: e.chemin, ligne: e.ligne, titre: e.titre,
+                                                     occurrence: e.occurrence, portee });
+      if (r.ok) { etat.signature = ""; relever(); }
+    });
+    return;
+  }
   etat.aSupprimer = e;
   $("question").textContent = `Supprimer « ${e.titre} » (${e.journee ? "toute la journée" : heure(e.debut)}) ?`;
   montrer("question");
@@ -807,6 +994,16 @@ $("f-heure-fin").addEventListener("change", heureFinChangee);
 $("f-plus").addEventListener("click", () => options(true));
 $("f-agenda").addEventListener("change", () => choisirCouleur(etat.couleurChoisie));
 $("valider").addEventListener("click", valider);
+for (const k of ["une", "suivantes", "toutes"]) {
+  $("p-" + k).addEventListener("click", () => { const quoi = etat.portee; etat.portee = null; if (quoi) quoi(k); });
+}
+$("p-annuler").addEventListener("click", () => { message("Annulé : rien n'a changé.", true); fermer(); });
+for (const k of ["jamais", "date", "nombre"]) $("r-fin-" + k).addEventListener("click", () => finRepetition(k));
+$("r-jusqu").addEventListener("change", () => { etat.rep.jusqu = $("r-jusqu").value; finRepetition("date"); });
+$("r-compte").addEventListener("change", () => { etat.rep.compte = Number($("r-compte").value) || 1; finRepetition("nombre"); });
+$("r-intervalle").addEventListener("change", () => {
+  etat.rep.intervalle = Math.max(1, Math.round(Number($("r-intervalle").value) || 1)); dessinerRepetition(); });
+$("f-date").addEventListener("change", suivreJour);
 $("annuler").addEventListener("click", () => { message(""); fermer(); });
 $("f-titre").addEventListener("keydown", (ev) => { if (ev.key === "Enter") valider(); });
 // Un clic à côté ferme la fenêtre d'un rendez-vous vu (pas celle qu'on remplit : rien ne se perd).
@@ -898,6 +1095,7 @@ async function deplacer(e, n, annulable) {
   const corps = { chemin: e.chemin, ligne: e.ligne, ancien_titre: e.titre, agenda: e.chemin,
     titre: e.titre, date: decale(e.debut, n), journee: e.journee, lieu: e.lieu || "",
     description: e.description || "", couleur: e.couleur_id || "" };
+  if (e.occurrence) Object.assign(corps, { occurrence: e.occurrence, portee: "une" });
   if (e.journee) {
     if (dernierJour(e) > e.debut.slice(0, 10)) corps.date_fin = decale(dernierJour(e), n);
   } else {

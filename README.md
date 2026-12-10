@@ -240,13 +240,23 @@ Fichiers : `Documents\Nestor\Agenda\<agenda>.md`, un rendez-vous par ligne, rang
       Lieu : 12 rue des Lilas
     - 2026-12-25 Noël
     - 2026-12-24..2026-12-26 Vacances
+    - 2026-01-13 08:00-09:00 Kiné
+      Répétition : FREQ=WEEKLY;BYDAY=TU
+      Sauf : 2026-12-22 08:00
+
+Un rendez-vous répété est une seule ligne : sa règle (`Répétition :`, comme dans Google
+Agenda : chaque jour / semaine / mois / année, tous les N, certains jours, une fin) et les
+jours retirés (`Sauf :`). À la modification ou à la suppression d'un jour de la série, la
+page demande : seulement celui-ci, celui-ci et les suivants, ou tous. Code :
+`nestor/repetition.py`.
 
 Avec Google (même connexion que pour les tâches, il faut avoir activé « Google Calendar API »
 dans la console et cliqué une fois **☁ Autoriser l'agenda Google**) : chaque agenda Google a
 son fichier (l'agenda principal va avec `Principal`), dans les deux sens. Les agendas que Google
 interdit de modifier (jours fériés, agendas partagés en lecture) sont seulement recopiés. Seuls
-les rendez-vous des 30 derniers jours et des ~13 mois à venir sont synchronisés ; un rendez-vous
-répété donne une ligne par occurrence. Code : `nestor/agenda.py`, `nestor/google_agenda.py` ;
+les rendez-vous des 30 derniers jours et des ~13 mois à venir sont synchronisés (et les séries
+qui y ont encore un jour) ; une occurrence modifiée dans Google est une ligne à part
+(`Remplace :` son jour prévu dans la série). Code : `nestor/agenda.py`, `nestor/google_agenda.py` ;
 adresses `GET /agenda/agendas`, `GET /agenda/evenements?debut=…&fin=…`,
 `POST /agenda/ajouter {agenda, titre, date, heure, duree, journee, lieu}`,
 `POST /agenda/supprimer {chemin, ligne, titre}`.
@@ -354,8 +364,10 @@ Ajouté d'après les notes `Projets/Nestor` (09/12/2026), par ordre de priorité
     rendez-vous (ou une bande) relâché sur un autre jour y est décalé, mêmes heures et même
     durée ; « ↩ Annuler » le remet. Une tâche glissée change de jour de rappel (même heure).
     Pas les agendas en lecture seule.
-31. **Rendez-vous répétés** : en créer, et à la modification choisir « seulement celui-ci »
-    ou « celui-ci et les suivants » (aujourd'hui chaque occurrence est un rendez-vous à part).
+31. ~~**Rendez-vous répétés**~~ : en créer (« Plus d'options » → 🔁 Répétition), et à la
+    modification ou à la suppression choisir « seulement celui-ci », « celui-ci et les
+    suivants » ou « tous ». Glisser un jour d'une série ne déplace que celui-ci. Les séries de
+    Google arrivent entières (les anciennes copies d'occurrences sont remplacées).
 32. **Sous-tâches** imbriquées dans une tâche, avec un indicateur de progression (Google
     Tasks connaît les sous-tâches).
 33. **Pièce jointe** à une note : un fichier copié dans `Documents\Nestor`, ouvert d'un clic,
