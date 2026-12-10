@@ -87,6 +87,14 @@
   .detail .actions .boutons { display: flex; gap: .4rem; }
   .detail .actions a.bouton { min-height: 2rem; font-size: .85rem; padding: 0 .6rem; }
   .plus { font-size: .8rem; color: var(--text-secondary); }
+  /* Glisser-déposer d'un rendez-vous sur un autre jour. */
+  .ev, .bande, .numero { user-select: none; }
+  body.glisse, body.glisse * { cursor: grabbing !important; }
+  .jour.cible { border: 2px dashed var(--accent); background: #1a2330; }
+  .fantome { position: fixed; z-index: 50; pointer-events: none; padding: .2rem .6rem;
+             border-radius: .3rem; color: #fff; font-weight: 600; font-size: .9rem;
+             box-shadow: 0 .3rem 1rem #0008; transform: translate(.8rem, .8rem); }
+  .message button { min-height: 2rem; height: 2rem; margin: -.3rem 0 -.3rem .8rem; font-size: .95rem; }
 
   #jour-detail { background: var(--surface-1); border-radius: .5rem; padding: .7rem .9rem;
                  overflow-y: auto; min-height: 0; }
@@ -384,6 +392,7 @@ function dessinerSemaine(jours) {
     case_.style.gridColumn = String(k + 1);
     case_.setAttribute("aria-label", `${d.getDate()} ${MOIS[d.getMonth()]}`);
     case_.title = "Ajouter un rendez-vous ce jour-là";
+    case_.dataset.jour = j;
     case_.addEventListener("click", () => { choisir(j); nouveau(j); });
     const numero = el("span", "numero" + (d.getMonth() !== etat.mois ? " autre-mois" : "")
                                        + (j === aujourdhui ? " aujourdhui" : ""), String(d.getDate()));
@@ -413,6 +422,7 @@ function dessinerSemaine(jours) {
       ligne.append(document.createTextNode(e.titre));
       ligne.title = e.titre;
       ligne.addEventListener("click", () => { choisir(j); voir(e); });
+      if (!e.tache) ligne.addEventListener("pointerdown", (ev) => prendre(ev, e));
       heures.append(ligne);
     }
     const autres = Math.max(0, evs.length - (evs.length > place ? place - 1 : place)) + cachees[k];
@@ -437,6 +447,7 @@ function dessinerSemaine(jours) {
     bande.style.gridRow = String(2 + b.n);
     bande.style.background = couleur(b.e);
     // Un clic sur la bande choisit le jour sous le pointeur et montre le rendez-vous.
+    bande.addEventListener("pointerdown", (ev) => prendre(ev, b.e));
     bande.addEventListener("click", (ev) => {
       const r = semaine.getBoundingClientRect();
       const k = Math.max(0, Math.min(6, Math.floor((ev.clientX - r.left) / (r.width / 7))));
@@ -809,7 +820,94 @@ $("plus-grand").addEventListener("click", () => taille(1));
 $("bouton-google").addEventListener("click", clicGoogle);
 window.addEventListener("resize", ajusterHauteur);
 window.addEventListener("hashchange", depuisAdresse);
+// ------------------------------------------------------------------ glisser-déposer
+// Un rendez-vous (ligne ou bande) relâché sur un autre jour y est déplacé, aux mêmes heures.
+// Seuls comptent le bouton enfoncé puis relâché : marche aussi avec le glisser-déposer de
+// Prunel, qui peut sauter d'un coup à la destination.
+const glisse = { e: null, depart: "", x: 0, y: 0, fantome: null, cible: null, sansClic: false };
+function jourSous(x, y) {
+  const c = document.elementsFromPoint(x, y).find((n) => n.dataset && n.dataset.jour);
+  return c || null;
+}
+function prendre(ev, e) {
+  if (ev.button !== 0) return;
+  const a = etat.agendas.find((x) => x.chemin === e.chemin);
+  if (a && a.lecture_seule) return;
+  const c = jourSous(ev.clientX, ev.clientY);
+  if (!c) return;
+  Object.assign(glisse, { e, depart: c.dataset.jour, x: ev.clientX, y: ev.clientY, cible: null });
+}
+const loin = (ev) => Math.hypot(ev.clientX - glisse.x, ev.clientY - glisse.y) >= 8;
+function marquer(c) {
+  if (glisse.cible === c) return;
+  if (glisse.cible) glisse.cible.classList.remove("cible");
+  glisse.cible = c;
+  if (c) c.classList.add("cible");
+}
+function lacher() {
+  glisse.e = null;
+  marquer(null);
+  document.body.classList.remove("glisse");
+  if (glisse.fantome) { glisse.fantome.remove(); glisse.fantome = null; }
+}
+document.addEventListener("pointermove", (ev) => {
+  if (!glisse.e || (!glisse.fantome && !loin(ev))) return;
+  if (!glisse.fantome) {
+    glisse.fantome = el("div", "fantome", glisse.e.titre);
+    glisse.fantome.style.background = couleur(glisse.e);
+    document.body.append(glisse.fantome);
+    document.body.classList.add("glisse");
+  }
+  glisse.fantome.style.left = ev.clientX + "px"; glisse.fantome.style.top = ev.clientY + "px";
+  marquer(jourSous(ev.clientX, ev.clientY));
+});
+document.addEventListener("pointerup", (ev) => {
+  if (!glisse.e) return;
+  const e = glisse.e, depart = glisse.depart, bouge = Boolean(glisse.fantome) || loin(ev);
+  lacher();
+  if (!bouge) return;                         // simple clic : voir le rendez-vous
+  glisse.sansClic = true;                     // le « click » qui suit n'ouvre rien
+  setTimeout(() => { glisse.sansClic = false; }, 300);
+  const c = jourSous(ev.clientX, ev.clientY);
+  if (!c || c.dataset.jour === depart) return;
+  const n = Math.round((jourDe(c.dataset.jour) - jourDe(depart)) / 86400000);
+  deplacer(e, n, true);
+});
+document.addEventListener("click", (ev) => {
+  if (glisse.sansClic) { glisse.sansClic = false; ev.stopPropagation(); ev.preventDefault(); }
+}, true);
+window.addEventListener("blur", lacher);
+function decale(texte, n) { const d = jourDe(texte); d.setDate(d.getDate() + n); return iso(d); }
+// Décaler un rendez-vous de n jours ; proposer d'annuler.
+async function deplacer(e, n, annulable) {
+  const corps = { chemin: e.chemin, ligne: e.ligne, ancien_titre: e.titre, agenda: e.chemin,
+    titre: e.titre, date: decale(e.debut, n), journee: e.journee, lieu: e.lieu || "",
+    description: e.description || "", couleur: e.couleur_id || "" };
+  if (e.journee) {
+    if (dernierJour(e) > e.debut.slice(0, 10)) corps.date_fin = decale(dernierJour(e), n);
+  } else {
+    corps.heure = e.debut.slice(11, 16); corps.heure_fin = e.fin.slice(11, 16);
+    if (e.fin.slice(0, 10) > e.debut.slice(0, 10)) corps.date_fin = decale(e.fin, n);
+  }
+  const r = await action("/agenda/modifier", corps);
+  if (!r.ok) return;
+  const nouveau = corps.date + e.debut.slice(10);
+  choisir(corps.date);
+  message(r.reponse.replace(/ modifié le /, annulable ? " déplacé au " : " remis au "), true);
+  if (!annulable) return;
+  const annuler = el("button", null, "↩ Annuler");
+  annuler.title = "Remettre le rendez-vous à sa date d'avant";
+  annuler.addEventListener("click", async () => {
+    message("");
+    await relever();
+    const x = etat.evenements.find((y) => y.chemin === e.chemin && y.titre === e.titre && y.debut === nouveau);
+    if (x) deplacer(x, -n, false); else message("Rendez-vous introuvable : rien n'a été annulé.", false);
+  });
+  $("message").append(annuler);
+}
+
 document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape" && glisse.e) { lacher(); return; }
   if (ev.key === "Escape" && etat.fenetre) { fermer(); return; }
   if (ev.key === "Escape" && etat.vue !== "agenda") { message(""); montrer("agenda"); }
 });

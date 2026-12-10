@@ -324,6 +324,15 @@ def test_page_ajouter_et_modifier(tmp_path, ag):
         assert r["ok"], r
         e = ag.elements("Principal")[0]
         assert e.fin == datetime(2026, 12, 9, 1, 0)
+        # Glissé 3 jours plus loin dans la page : mêmes heures, fin le lendemain ; la page
+        # reprend la réponse (« modifié le » -> « déplacé au »).
+        r = post("/agenda/modifier", {"chemin": "Principal", "ligne": e.ligne, "ancien_titre": "Soirée",
+                                      "agenda": "Principal", "titre": "Soirée", "date": "2026-12-11",
+                                      "heure": "23:00", "heure_fin": "01:00", "date_fin": "2026-12-12",
+                                      "journee": False, "lieu": "", "description": "", "couleur": ""})
+        assert r["reponse"] == "« Soirée » modifié le 11/12 à 23:00.", r
+        e = ag.elements("Principal")[0]
+        assert (e.debut, e.fin) == (datetime(2026, 12, 11, 23, 0), datetime(2026, 12, 12, 1, 0))
         r = post("/agenda/modifier", {"chemin": "Principal", "ligne": e.ligne, "ancien_titre": "Soirée",
                                       "agenda": "Principal", "titre": "Vacances", "date": "2026-12-20",
                                       "date_fin": "2026-12-27", "journee": True, "description": "mer"})
