@@ -907,9 +907,17 @@ async function valider() {
     lieu: $("f-lieu").value, description: $("f-description").value, couleur: etat.couleurChoisie };
   if (!(e && e.remplace)) corps.repetition = regleTexte();
   if (e) Object.assign(corps, { chemin: e.chemin, ligne: e.ligne, ancien_titre: e.titre });
+  const jour = $("f-date").value;
   const envoyer = async () => {
     const r = await action(e ? "/agenda/modifier" : "/agenda/ajouter", corps);
-    if (r.ok) { fermer(); choisir(r.date || $("f-date").value); message(r.reponse, true); }
+    if (!r.ok) return;
+    fermer();
+    // Dans une série, rester sur le jour ouvert (la réponse donne le début de la série).
+    if (corps.portee) {
+      choisir(jour);
+      const quoi = { une: "ce jour-là", suivantes: "ce jour-là et les suivants", toutes: "toute la série" };
+      message(`« ${corps.titre.trim()} » modifié (${quoi[corps.portee]}).`, true);
+    } else { choisir(r.date || jour); message(r.reponse, true); }
   };
   if (e && e.occurrence) {                    // dans une série : lequel ?
     // Une autre règle ne peut pas valoir pour un seul jour.
