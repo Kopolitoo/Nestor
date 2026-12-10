@@ -247,7 +247,9 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                                             "listes": carnet.listes()})
                 if p == ["notes", "liste"]:
                     chemin = (parse_qs(urlparse(self.path).query).get("chemin") or [""])[0]
-                    return self._json(200, {"ok": True, **carnet.lire(chemin)})
+                    r = carnet.lire(chemin)
+                    r["google"] = google.lien_liste(r["chemin"]) if google is not None else ""
+                    return self._json(200, {"ok": True, **r})
                 if p == ["notes", "partage"]:
                     q = parse_qs(urlparse(self.path).query)
                     return self._json(200, {"ok": True, **carnet.texte_partage(
@@ -356,6 +358,14 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                     return self._json(200, {"ok": True, **r, "reponse":
                                             dit[(ordre, r["inverse"])] if r["nombre"]
                                             else "Rien à trier."})
+                if p == ["notes", "supprimer-liste"]:
+                    if google is not None:
+                        google.verifier_suppression(chemin)
+                    r = carnet.supprimer_liste(chemin)
+                    if google is not None:
+                        google.liste_supprimee(r["chemin"])
+                    return self._json(200, {"ok": True, "reponse":
+                                            f"Liste « {r['nom']} » supprimée (mise dans la corbeille).", **r})
                 if p == ["notes", "renommer"]:
                     r = carnet.renommer_liste(chemin, corps.get("nom"), corps.get("groupe") or "")
                     return self._json(200, {"ok": True, "reponse": "Liste modifiée.", **r})

@@ -267,6 +267,7 @@
     </div>
     <div class="ouinon" style="margin-top:2rem">
       <button id="valider">Valider</button>
+      <button id="supprimer-liste" hidden>🗑 Supprimer la liste</button>
       <button id="annuler">Annuler</button>
     </div>
   </section>
@@ -836,6 +837,23 @@ function demanderSuppression() {
   });
 }
 
+// Supprimer la liste : la confirmation montre ce qu'elle contient (et si Google suit).
+function demanderSuppressionListe() {
+  const l = etat.liste;
+  const n = l.elements.length;
+  const google = l.google === "liee" ? "Elle sera aussi supprimée de Google Tasks.\n" : "";
+  const contenu = n ? `Elle contient ${n} élément${n > 1 ? "s" : ""} :\n` +
+    l.elements.map((e) => (e.fait ? "✓ " : "• ") + e.texte.replace(/\n/g, "\n   ")).join("\n")
+    : "Elle est vide.";
+  demander(`Supprimer la liste « ${l.nom} » ?`,
+           google + contenu + "\n\n(Le fichier est mis dans Documents\\Nestor\\Corbeille.)", async () => {
+    const r = await action("/notes/supprimer-liste", { chemin: l.chemin });
+    if (r.ok) { history.replaceState(null, "", location.pathname); etat.liste = null; }
+    montrer("notes");
+    if (r.ok) message(r.reponse, true);
+  });
+}
+
 async function vider() {
   const chemin = etat.liste.chemin;
   montrer("notes");
@@ -907,6 +925,7 @@ function formulaire(mode, groupe) {
     etat.groupeARenommer = groupe;
   }
   $("zone-groupes").hidden = mode === "groupe";
+  $("supprimer-liste").hidden = mode !== "modifier";
   dessinerGroupes();
   montrer("formulaire");
   $("champ-nom").focus();
@@ -957,6 +976,7 @@ async function valider() {
 $("form-ajout").addEventListener("submit", ajouter);
 $("bouton-type").addEventListener("click", changerType);
 $("bouton-trier").addEventListener("click", () => trier("faits_en_bas"));
+$("supprimer-liste").addEventListener("click", demanderSuppressionListe);
 $("trier-date").addEventListener("click", () => trier("date"));
 $("trier-priorite").addEventListener("click", () => trier("priorite"));
 for (const b of document.querySelectorAll("#el-priorites button")) {

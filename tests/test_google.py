@@ -211,3 +211,29 @@ def test_toutes_les_listes(tmp_path, carnet, g):
     service.synchroniser()
     assert sorted(service.etat["listes"]) == ["Tâches"]
     assert carnet.elements("Google/Handicap")                      # gardée dans Nestor
+
+
+def test_supprimer_une_liste_reliee(tmp_path, carnet, g):
+    """Supprimée ici : supprimée dans Google, et pas recréée ; la principale est refusée."""
+    from nestor.notes import RefusNote
+    taches_par_liste = {"LISTE1": {}, "H": {}}
+    g.autres_listes = [{"id": "H", "title": "handicap"}]
+    g.taches = lambda lid: [dict(t) for t in taches_par_liste[lid].values()]
+    g.supprimer_liste = lambda lid: (g.appels.append(("supprimer_liste", lid)),
+                                     g.autres_listes.clear())
+    (tmp_path / "google_jeton.json").write_text("{}", encoding="utf-8")
+    service = Google(carnet, dossier=tmp_path, fabrique_api=lambda: g)
+    service.synchroniser()
+    assert service.lien_liste("Google/Handicap") == "liee"
+    assert service.lien_liste("Tâches") == "principale"
+    with pytest.raises(RefusNote):
+        service.verifier_suppression("Tâches")
+    service.verifier_suppression("Google/Handicap")
+    r = carnet.supprimer_liste("Google/Handicap")
+    assert r["nombre"] == 0 and (tmp_path / "Corbeille").is_dir()
+    service.liste_supprimee("Google/Handicap")
+    service.synchroniser()
+    assert ("supprimer_liste", "H") in g.appels
+    assert sorted(service.etat["listes"]) == ["Tâches"]
+    assert service.etat["listes_a_supprimer"] == []
+    assert not any(x["chemin"].startswith("Google/") for x in carnet.listes())

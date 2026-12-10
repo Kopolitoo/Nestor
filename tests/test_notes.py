@@ -427,3 +427,24 @@ def test_deuxieme_clic_inverse_le_tri(tmp_path):
     assert textes() == ["jeudi", "sans date", "lundi", "fait"]
     c.trier_ou_inverser("Perso", "priorite")
     assert textes() == ["lundi", "jeudi", "sans date", "fait"]
+
+
+def test_supprimer_une_liste(tmp_path):
+    from pathlib import Path
+    from nestor.notes import Carnet
+    (tmp_path / "Notes").mkdir()
+    c = Carnet(tmp_path / "Notes")
+    c.creer_liste("Courses", "Maison")
+    c.creer_liste("Bricolage", "Maison")
+    c.ajouter("Maison/Courses", "pain")
+    c.ordonner_listes("Maison", ["Maison/Courses", "Maison/Bricolage"])
+    r = c.supprimer_liste("Maison/Courses")
+    assert r["nombre"] == 1
+    assert [x["chemin"] for x in c.listes()] == ["Maison/Bricolage"]
+    assert "pain" in Path(r["corbeille"]).read_text(encoding="utf-8")
+    assert Path(r["corbeille"]).parent == tmp_path / "Corbeille"
+    c.supprimer_liste("Maison/Bricolage")                 # le groupe vidé disparaît
+    assert not (tmp_path / "Notes" / "Maison").exists()
+    c.creer_liste("Courses", "Maison")                     # même nom, même minute : pas d'écrasement
+    c.supprimer_liste("Maison/Courses")
+    assert len(list((tmp_path / "Corbeille").iterdir())) == 3

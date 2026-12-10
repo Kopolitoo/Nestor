@@ -822,6 +822,34 @@ class Carnet:
         log.info("Liste renommée : %s -> %s", ancien_chemin, nouveau_chemin)
         return {"chemin": nouveau_chemin, "nom": nom}
 
+    def supprimer_liste(self, chemin: str) -> dict:
+        """Supprime une liste : son fichier va dans `Documents\\Nestor\\Corbeille` (on peut
+        l'y reprendre à la main), elle quitte l'ordre choisi, un groupe vidé disparaît."""
+        with self._verrou:
+            f = self._fichier(chemin)
+            chemin = self._chemin(f)
+            nombre = len(self._elements(self._lire_lignes(f)[0]))
+            corbeille = self.racine.parent / "Corbeille"
+            corbeille.mkdir(parents=True, exist_ok=True)
+            base = f"{chemin.replace('/', ' - ')} ({datetime.now():%Y-%m-%d %Hh%M})"
+            vers = corbeille / (base + EXTENSION)
+            n = 2
+            while vers.exists():
+                vers = corbeille / f"{base} {n}{EXTENSION}"
+                n += 1
+            os.replace(f, vers)
+            groupe = chemin.rpartition("/")[0]
+            o = self._ordre()
+            if f.stem in o["listes"].get(groupe, []):
+                o["listes"][groupe].remove(f.stem)
+                try:
+                    self._enregistrer_ordre(o)
+                except OSError:
+                    log.exception("Ordre des listes non mis à jour")
+            self._retirer_dossier_vide(f.parent)
+        log.info("Liste supprimée (mise dans la corbeille) : %s -> %s", chemin, vers)
+        return {"chemin": chemin, "nom": f.stem, "nombre": nombre, "corbeille": str(vers)}
+
     def renommer_groupe(self, groupe: str, nom: str) -> dict:
         nom = _nettoyer_nom(nom)
         racine = self.racine.resolve()

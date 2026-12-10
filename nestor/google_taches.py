@@ -102,6 +102,9 @@ class ApiTaches:
     def supprimer(self, liste_id: str, tache_id: str) -> None:
         self._appel("DELETE", f"/lists/{liste_id}/tasks/{tache_id}")
 
+    def supprimer_liste(self, liste_id: str) -> None:
+        self._appel("DELETE", f"/users/@me/lists/{liste_id}")
+
 
 # ---------------------------------------------------------------- conversions
 def etat_note(e) -> dict:
@@ -240,12 +243,37 @@ class Google:
         etat.setdefault("listes", {c: {"google": g, "instantane": {}}
                                    for c, g in LISTES_PAR_DEFAUT.items()})
         etat.setdefault("agendas", {})
+        etat.setdefault("listes_a_supprimer", [])
         return etat
 
     def _enregistrer_etat(self) -> None:
         tmp = self.fichier_etat.with_suffix(".tmp")
         tmp.write_text(json.dumps(self.etat, ensure_ascii=False, indent=1), encoding="utf-8")
         tmp.replace(self.fichier_etat)
+
+    # ------------------------------------------------------------ listes supprimées ici
+    def lien_liste(self, chemin: str) -> str:
+        """« principale » (la liste « Mes tâches » de Google), « liee » ou « »."""
+        x = self.etat["listes"].get(chemin)
+        if x is None or not self.connecte():
+            return ""
+        return "principale" if chemin in LISTES_PAR_DEFAUT else "liee"
+
+    def verifier_suppression(self, chemin: str) -> None:
+        if self.lien_liste(chemin) == "principale":
+            raise RefusNote(f"« {chemin} » va avec la liste principale de Google Tasks, qui ne "
+                            "peut pas être supprimée : effacez plutôt ses éléments.")
+
+    def liste_supprimee(self, chemin: str) -> None:
+        """Une liste reliée à Google a été supprimée ici : elle le sera aussi dans Google."""
+        with self._verrou:
+            x = self.etat["listes"].pop(chemin, None)
+            if x is None:
+                return
+            if self.connecte():
+                self.etat["listes_a_supprimer"].append(x["google"])
+            self._enregistrer_etat()
+        self.synchroniser_bientot()
 
     def connecte(self) -> bool:
         return self.jeton.is_file()
@@ -329,6 +357,11 @@ class Google:
         with self._verrou:
             try:
                 api = self._fabrique_api()
+                for gid in list(self.etat["listes_a_supprimer"]):
+                    api.supprimer_liste(gid)
+                    self.etat["listes_a_supprimer"].remove(gid)
+                    self._enregistrer_etat()
+                    log.info("Liste supprimée aussi dans Google")
                 self._suivre_listes_google(api)
                 for chemin, x in self.etat["listes"].items():
                     try:
@@ -383,7 +416,7 @@ class Google:
         for chemin in [c for c, x in listes.items() if x["google"] not in ids]:
             log.info("Liste supprimée dans Google, plus synchronisée : %s", chemin)
             del listes[chemin]
-        lies = {x["google"] for x in listes.values()}
+        lies = {x["google"] for x in listes.values()} | set(self.etat["listes_a_supprimer"])
         for l in distantes:
             if l["id"] in lies:
                 continue
