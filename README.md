@@ -367,7 +367,8 @@ Ajouté d'après les notes `Projets/Nestor` (09/12/2026), par ordre de priorité
 31. ~~**Rendez-vous répétés**~~ : en créer (« Plus d'options » → 🔁 Répétition), et à la
     modification ou à la suppression choisir « seulement celui-ci », « celui-ci et les
     suivants » ou « tous » (aussi en glissant un jour : la série du mardi glissée d'un jour
-    devient celle du mercredi). Les séries de
+    devient celle du mercredi). Après une modification, un déplacement ou une suppression,
+    « ↩ Annuler » remet l'agenda comme avant (s'il n'a pas changé depuis). Les séries de
     Google arrivent entières (les anciennes copies d'occurrences sont remplacées).
 32. **Sous-tâches** imbriquées dans une tâche, avec un indicateur de progression (Google
     Tasks connaît les sous-tâches).

@@ -29,6 +29,7 @@ import logging
 import os
 import re
 import threading
+import uuid
 from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
@@ -248,6 +249,7 @@ class Agenda:
     def __init__(self, racine: Path | None = None) -> None:
         self.racine = Path(racine) if racine else dossier_documents() / "Nestor" / "Agenda"
         self._verrou = threading.RLock()
+        self._annulations: dict[str, tuple[dict, dict]] = {}    # jeton -> (avant, après)
         self.lecture_seule: set[str] = set()     # agendas que Google interdit de modifier
         self.couleurs: dict[str, str] = {}          # données par Google
         self.racine.mkdir(parents=True, exist_ok=True)
@@ -502,6 +504,45 @@ class Agenda:
                           and e.repetition), None)
             if serie is not None:
                 serie.sauf = tuple(sorted(set(serie.sauf) | {ev.remplace}))
+
+    # ------------------------------------------------------------ annuler
+    MAX_ANNULATIONS = 20
+
+    @staticmethod
+    def _empreinte(evenements: list[Evenement]) -> list[str]:
+        """Le contenu d'un agenda, sans les identifiants Google (la synchro peut en ajouter)."""
+        return sorted(repr((e.titre, e.debut, e.fin, e.journee, e.lieu, e.description, e.couleur,
+                            e.repetition, tuple(sorted(e.sauf)), e.remplace)) for e in evenements)
+
+    def avec_annulation(self, chemins: list[str], faire):
+        """Fait `faire()` en gardant l'état d'avant des agendas `chemins` ; -> (résultat, jeton)
+        pour annuler()."""
+        with self._verrou:
+            avant = {c: self.elements(c) for c in dict.fromkeys(c for c in chemins if c)}
+            resultat = faire()
+            apres = {c: self._empreinte(self.elements(c)) for c in avant}
+            jeton = uuid.uuid4().hex[:16]
+            self._annulations[jeton] = (avant, apres)
+            while len(self._annulations) > self.MAX_ANNULATIONS:
+                del self._annulations[next(iter(self._annulations))]
+        return resultat, jeton
+
+    def annuler(self, jeton: str) -> None:
+        """Remet les agendas comme avant la modification `jeton`, s'ils n'ont pas changé depuis
+        (à part les identifiants Google)."""
+        with self._verrou:
+            x = self._annulations.get(str(jeton or ""))
+            if x is None:
+                raise RefusNote("Plus rien à annuler.")
+            avant, apres = x
+            for c in avant:
+                if self._empreinte(self.elements(c)) != apres[c]:
+                    raise RefusNote("L'agenda a changé depuis : rien n'a été annulé.")
+            for c, evenements in avant.items():
+                f, entete, fl, _ = self._lire(c)
+                self._ecrire(f, entete, fl, evenements)
+            del self._annulations[jeton]
+        log.info("Modification annulée")
 
     def retablir(self, chemin: str, ligne: int, titre: str, serie_titre: str,
                  occurrence: datetime) -> Evenement:

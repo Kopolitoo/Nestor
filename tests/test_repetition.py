@@ -261,3 +261,29 @@ def test_annuler_seulement_celui_ci_le_remet_dans_la_serie(ag):
     assert len(ag.elements("Principal")) == 1 and ag.elements("Principal")[0].sauf == ()
     with pytest.raises(RefusNote):
         ag.retablir("Principal", 0, "Kiné", "Kiné", datetime(2026, 12, 15, 8, 0))
+
+
+def test_annuler_celui_ci_et_les_suivants(ag):
+    g = FauxAgenda()
+    e = kine(ag)
+    inst, _ = synchro(ag, g, {})
+    avant = jours(ag)
+    _, jeton = ag.avec_annulation(["Principal"], lambda: ag.modifier(
+        "Principal", e.ligne, "Kiné", "Principal", "Kiné", datetime(2026, 12, 23, 9, 0),
+        datetime(2026, 12, 23, 10, 0), repetition="FREQ=WEEKLY;BYDAY=WE",
+        occurrence=datetime(2026, 12, 22, 8, 0), portee="suivantes"))
+    inst, _ = synchro(ag, g, inst)                  # la synchro note l'identifiant de la nouvelle
+    assert len(g.evs) == 2
+    ag.annuler(jeton)
+    assert jours(ag) == avant and [x.gid for x in ag.elements("Principal")] == ["e1"]
+    inst, c = synchro(ag, g, inst)                  # Google suit : nouvelle supprimée, l'ancienne remise
+    assert list(g.evs) == ["e1"] and g.evs["e1"]["recurrence"] == ["RRULE:FREQ=WEEKLY;BYDAY=TU"]
+    with pytest.raises(RefusNote):                  # déjà annulé
+        ag.annuler(jeton)
+    # Changé entre-temps : pas d'annulation.
+    e = ag.elements("Principal")[0]
+    _, jeton = ag.avec_annulation(["Principal"], lambda: ag.supprimer(
+        "Principal", e.ligne, "Kiné", datetime(2026, 12, 15, 8, 0), "une"))
+    ag.ajouter("Principal", "Autre", datetime(2026, 12, 9, 8, 0))
+    with pytest.raises(RefusNote):
+        ag.annuler(jeton)

@@ -55,7 +55,9 @@ Adresses (réponses en JSON) :
        /agenda/modifier {chemin, ligne, ancien_titre, …, repetition, occurrence, portee},
        /agenda/supprimer {chemin, ligne, titre, occurrence, portee},
        /agenda/retablir {chemin, ligne, titre, serie_titre, occurrence} (annule « seulement
-       celui-ci » : le rendez-vous à part est retiré, le jour revient dans sa série)
+       celui-ci » : le rendez-vous à part est retiré, le jour revient dans sa série),
+       /agenda/annuler {jeton} (jeton « annulation » rendu par modifier et supprimer : remet
+       les agendas comme avant, s'ils n'ont pas changé depuis)
        (série : occurrence = début prévu de celle ouverte, « AAAA-MM-JJTHH:MM » ;
         portee = une | suivantes | toutes ; repetition = règle RRULE, « » = une seule fois)
   GET  /google/etat                   -> {client, connecte, connexion_en_cours, erreur, derniere}
@@ -442,16 +444,18 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                         ev = agenda.ajouter(vers, repetition=str(corps.get("repetition") or ""), **champs)
                         fait = "ajouté"
                     else:
-                        ev = agenda.modifier(str(corps.get("chemin") or ""), int(corps.get("ligne")),
-                                             str(corps.get("ancien_titre") or ""), vers,
-                                             repetition=str(corps["repetition"]) if "repetition" in corps
-                                             and corps["repetition"] is not None else None,
-                                             occurrence=_occurrence(corps),
-                                             portee=str(corps.get("portee") or "toutes"), **champs)
+                        chemin = str(corps.get("chemin") or "")
+                        ev, jeton = agenda.avec_annulation([chemin, vers], lambda: agenda.modifier(
+                            chemin, int(corps.get("ligne")), str(corps.get("ancien_titre") or ""), vers,
+                            repetition=str(corps["repetition"]) if "repetition" in corps
+                            and corps["repetition"] is not None else None,
+                            occurrence=_occurrence(corps),
+                            portee=str(corps.get("portee") or "toutes"), **champs))
                         fait = "modifié"
                     quand = "toute la journée" if journee else f"à {ev.debut:%H:%M}"
                     return self._json(200, {"ok": True, "date": f"{ev.debut:%Y-%m-%d}", "reponse":
-                                            f"« {ev.titre} » {fait} le {ev.debut:%d/%m} {quand}."})
+                                            f"« {ev.titre} » {fait} le {ev.debut:%d/%m} {quand}.",
+                                            "annulation": jeton if p[1] == "modifier" else ""})
                 if methode == "POST" and p == ["agenda", "regler"]:
                     masque = corps.get("masque")
                     couleur = corps.get("couleur")
@@ -466,11 +470,17 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                     return self._json(200, {"ok": True, "reponse": f"« {ev.titre} » remis dans sa série."})
                 if methode == "POST" and p == ["agenda", "supprimer"]:
                     portee = str(corps.get("portee") or "toutes")
-                    ev = agenda.supprimer(str(corps.get("chemin") or ""), int(corps.get("ligne")),
-                                          str(corps.get("titre") or ""), _occurrence(corps), portee)
+                    chemin = str(corps.get("chemin") or "")
+                    ev, jeton = agenda.avec_annulation([chemin], lambda: agenda.supprimer(
+                        chemin, int(corps.get("ligne")), str(corps.get("titre") or ""),
+                        _occurrence(corps), portee))
                     quoi = {"une": " (ce jour-là)", "suivantes": " (ce jour-là et les suivants)"}
                     return self._json(200, {"ok": True, "reponse": f"« {ev.titre} » supprimé"
-                                            f"{quoi.get(portee, '') if ev.repetition else ''}."})
+                                            f"{quoi.get(portee, '') if ev.repetition else ''}.",
+                                            "annulation": jeton})
+                if methode == "POST" and p == ["agenda", "annuler"]:
+                    agenda.annuler(str(corps.get("jeton") or ""))
+                    return self._json(200, {"ok": True, "reponse": "Annulé : remis comme avant."})
             except RefusNote as e:
                 return self._json(200, {"ok": False, "reponse": str(e)})
             except (TypeError, ValueError):

@@ -925,6 +925,7 @@ async function valider() {
       const quoi = { une: "ce jour-là", suivantes: "ce jour-là et les suivants", toutes: "toute la série" };
       message(`« ${corps.titre.trim()} » modifié (${quoi[corps.portee]}).`, true);
     } else { choisir(r.date || jour); message(r.reponse, true); }
+    proposerAnnulation(r.annulation);
   };
   if (e && e.occurrence) {                    // dans une série : lequel ?
     // Une autre règle ne peut pas valoir pour un seul jour.
@@ -941,7 +942,7 @@ function demanderSuppression(e) {
       fermer();
       const r = await action("/agenda/supprimer", { chemin: e.chemin, ligne: e.ligne, titre: e.titre,
                                                      occurrence: e.occurrence, portee });
-      if (r.ok) { etat.signature = ""; relever(); }
+      if (r.ok) { etat.signature = ""; relever(); proposerAnnulation(r.annulation); }
     });
     return;
   }
@@ -952,8 +953,9 @@ function demanderSuppression(e) {
 async function supprimer() {
   const e = etat.aSupprimer;
   montrer("agenda");
-  await action("/agenda/supprimer", { chemin: e.chemin, ligne: e.ligne, titre: e.titre });
+  const r = await action("/agenda/supprimer", { chemin: e.chemin, ligne: e.ligne, titre: e.titre });
   etat.signature = ""; relever();
+  if (r.ok) proposerAnnulation(r.annulation);
 }
 
 // ------------------------------------------------------------------ taille du texte
@@ -1097,9 +1099,17 @@ document.addEventListener("click", (ev) => {
 document.addEventListener("pointerdown", () => { if (glisse.e) lacher(); }, true);
 document.addEventListener("pointercancel", () => { if (glisse.e) lacher(); });
 function decale(texte, n) { const d = jourDe(texte); d.setDate(d.getDate() + n); return iso(d); }
+// « ↩ Annuler » une modification, un déplacement ou une suppression (jeton rendu par Nestor).
+function proposerAnnulation(jeton) {
+  if (!jeton) return;
+  proposerAnnuler(async () => {
+    const r = await action("/agenda/annuler", { jeton });
+    if (r.ok) { etat.signature = ""; relever(); }
+  });
+}
 function proposerAnnuler(refaire) {
   const annuler = el("button", null, "↩ Annuler");
-  annuler.title = "Remettre à la date d'avant";
+  annuler.title = "Remettre comme avant";
   annuler.addEventListener("click", () => { message(""); refaire(); });
   $("message").append(annuler);
 }
@@ -1127,27 +1137,12 @@ async function deplacer(e, n, annulable, portee = "une") {
   }
   const r = await action("/agenda/modifier", corps);
   if (!r.ok) return;
-  const nouveau = corps.date + e.debut.slice(10);
   choisir(corps.date);
   const quoi = { suivantes: " (ce jour-là et les suivants)", toutes: " (toute la série)" };
   message(e.occurrence && portee !== "une"
     ? `« ${e.titre} » ${annulable ? "déplacé" : "remis"} de ${Math.abs(n)} jour${Math.abs(n) > 1 ? "s" : ""}${quoi[portee]}.`
     : r.reponse.replace(/ modifié le /, annulable ? " déplacé au " : " remis au "), true);
-  // « Celui-ci et les suivants » coupe la série en deux : pas d'annulation simple.
-  if (!annulable || portee === "suivantes") return;
-  proposerAnnuler(async () => {
-    await relever();
-    const x = etat.evenements.find((y) => y.chemin === e.chemin && y.titre === e.titre && y.debut === nouveau);
-    if (!x) { message("Rendez-vous introuvable : rien n'a été annulé.", false); return; }
-    if (e.occurrence && portee === "une") {
-      // Le jour était sorti de la série : il y revient (pas seulement à sa date).
-      const r2 = await action("/agenda/retablir", { chemin: x.chemin, ligne: x.ligne, titre: x.titre,
-                                                    serie_titre: e.titre, occurrence: e.occurrence });
-      if (r2.ok) { choisir(e.occurrence.slice(0, 10)); message(r2.reponse, true); }
-      return;
-    }
-    deplacer(x, -n, false, x.occurrence ? portee : "une");
-  });
+  if (annulable) proposerAnnulation(r.annulation);
 }
 
 document.addEventListener("keydown", (ev) => {
