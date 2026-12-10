@@ -9,7 +9,8 @@ peut couper. Fichiers, dans `Documents\\Nestor` (jamais dans le dépôt) :
     google_synchro.json      les listes synchronisées et l'état de la dernière synchro
 
 La liste « Tâches » de Nestor va avec la liste principale de Google (« Mes tâches »), visible
-aussi dans Google Agenda. Chaque autre liste de Google a sa liste dans Nestor, dans le groupe
+aussi dans Google Agenda (marquée « principale » dans l'état : on peut la renommer). Renommer
+ici une liste reliée garde le lien, et le nouveau nom est envoyé à Google. Chaque autre liste de Google a sa liste dans Nestor, dans le groupe
 « Google » (créée à la première synchro, et pour toute liste ajoutée ensuite dans Google). Une
 liste supprimée dans Google n'est plus synchronisée, mais reste dans Nestor.
 
@@ -111,6 +112,9 @@ class ApiTaches:
 
     def supprimer_liste(self, liste_id: str) -> None:
         self._appel("DELETE", f"/users/@me/lists/{liste_id}")
+
+    def renommer_liste(self, liste_id: str, titre: str) -> None:
+        self._appel("PATCH", f"/users/@me/lists/{liste_id}", json={"title": titre})
 
 
 # ---------------------------------------------------------------- conversions
@@ -260,8 +264,13 @@ class Google:
             etat = json.loads(self.fichier_etat.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             etat = {}
-        etat.setdefault("listes", {c: {"google": g, "instantane": {}}
+        etat.setdefault("listes", {c: {"google": g, "instantane": {}, "principale": True}
                                    for c, g in LISTES_PAR_DEFAUT.items()})
+        # (état d'avant : la principale était reconnue à son nom)
+        if not any(x.get("principale") for x in etat["listes"].values()):
+            for c in LISTES_PAR_DEFAUT:
+                if c in etat["listes"]:
+                    etat["listes"][c]["principale"] = True
         etat.setdefault("agendas", {})
         etat.setdefault("listes_a_supprimer", [])
         return etat
@@ -277,12 +286,34 @@ class Google:
         x = self.etat["listes"].get(chemin)
         if x is None or not self.connecte():
             return ""
-        return "principale" if chemin in LISTES_PAR_DEFAUT else "liee"
+        return "principale" if x.get("principale") else "liee"
 
     def verifier_suppression(self, chemin: str) -> None:
         if self.lien_liste(chemin) == "principale":
             raise RefusNote(f"« {chemin} » va avec la liste principale de Google Tasks, qui ne "
                             "peut pas être supprimée : effacez plutôt ses éléments.")
+
+    def liste_renommee(self, ancien: str, nouveau: str, nom: str) -> None:
+        """Une liste a été renommée ici : le lien suit, et le nom est envoyé à Google."""
+        with self._verrou:
+            x = self.etat["listes"].get(ancien)
+            if x is None or ancien == nouveau:
+                return
+            self.etat["listes"][nouveau] = self.etat["listes"].pop(ancien)
+            x["titre_a_envoyer"] = nom
+            if ancien in self._dates_fichiers:
+                self._dates_fichiers[nouveau] = self._dates_fichiers.pop(ancien)
+            self._enregistrer_etat()
+        log.info("Liste reliée renommée : %s -> %s", ancien, nouveau)
+        self.synchroniser_bientot()
+
+    def groupe_renomme(self, ancien: str, nouveau: str) -> None:
+        """Un groupe a été renommé ici : les listes reliées qu'il contient gardent leur lien."""
+        with self._verrou:
+            listes = self.etat["listes"]
+            for c in [c for c in listes if c.startswith(ancien + "/")]:
+                listes[nouveau + c[len(ancien):]] = listes.pop(c)
+            self._enregistrer_etat()
 
     def liste_supprimee(self, chemin: str) -> None:
         """Une liste reliée à Google a été supprimée ici : elle le sera aussi dans Google."""
@@ -382,6 +413,11 @@ class Google:
                     self.etat["listes_a_supprimer"].remove(gid)
                     self._enregistrer_etat()
                     log.info("Liste supprimée aussi dans Google")
+                for x in self.etat["listes"].values():      # noms changés ici
+                    if x.get("titre_a_envoyer") and not x["google"].startswith("@"):
+                        api.renommer_liste(x["google"], x["titre_a_envoyer"])
+                        del x["titre_a_envoyer"]
+                        self._enregistrer_etat()
                 self._suivre_listes_google(api)
                 for chemin, x in self.etat["listes"].items():
                     try:

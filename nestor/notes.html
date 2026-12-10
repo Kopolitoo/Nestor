@@ -731,9 +731,9 @@ async function ajouter(ev) {
   const champ = etat.longue ? $("texte-long") : $("texte-court");
   const texte = champ.value.trim();
   if (!texte || !etat.liste) return;
-  // Dans « Tâches », une date à la fin (« appeler Paul demain à 10 h ») devient le rappel.
+  // Dans la liste des tâches, une date à la fin (« appeler Paul demain à 10 h ») devient le rappel.
   const r = await action("/notes/ajouter", { chemin: etat.liste.chemin, texte,
-                                             avec_date: etat.liste.chemin === "Tâches" });
+                                             avec_date: Boolean(etat.liste.taches) });
   if (r.ok) {
     champ.value = "";
     await relever();

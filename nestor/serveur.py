@@ -269,6 +269,7 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                     chemin = (parse_qs(urlparse(self.path).query).get("chemin") or [""])[0]
                     r = carnet.lire(chemin)
                     r["google"] = google.lien_liste(r["chemin"]) if google is not None else ""
+                    r["taches"] = r["chemin"] == carnet.liste_taches()
                     return self._json(200, {"ok": True, **r})
                 if p == ["notes", "partage"]:
                     q = parse_qs(urlparse(self.path).query)
@@ -410,10 +411,15 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                     return self._json(200, {"ok": True, "reponse":
                                             f"Liste « {r['nom']} » supprimée (mise dans la corbeille).", **r})
                 if p == ["notes", "renommer"]:
+                    ancien = carnet.lire(chemin)["chemin"]
                     r = carnet.renommer_liste(chemin, corps.get("nom"), corps.get("groupe") or "")
+                    if google is not None:
+                        google.liste_renommee(ancien, r["chemin"], r["nom"])
                     return self._json(200, {"ok": True, "reponse": "Liste modifiée.", **r})
                 if p == ["notes", "renommer-groupe"]:
                     r = carnet.renommer_groupe(str(corps.get("groupe") or ""), corps.get("nom"))
+                    if google is not None:
+                        google.groupe_renomme(str(corps.get("groupe") or ""), r["groupe"])
                     return self._json(200, {"ok": True, "reponse": f"Groupe « {r['groupe']} ».",
                                             **r})
             except RefusNote as e:

@@ -496,7 +496,9 @@ class Assistant:
     def _tache(self, nom: str, rappel: datetime | None) -> Resultat:
         """Les tâches vont dans la liste « Tâches » (créée au besoin) ; le rappel sonne sur ce
         PC (voir rappels.py)."""
-        chemin = self.carnet.trouver_liste(LISTE_TACHES)
+        voulue = self.carnet.liste_taches()     # « Tâches », ou son nouveau nom
+        chemin = voulue if voulue in {x["chemin"] for x in self.carnet.listes()} \
+            else self.carnet.trouver_liste(LISTE_TACHES)
         if chemin is None:
             chemin = self.carnet.creer_liste(LISTE_TACHES)["chemin"]
         self.carnet.ajouter(chemin, nom, rappel=rappel)

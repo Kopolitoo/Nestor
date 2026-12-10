@@ -60,6 +60,7 @@ log = logging.getLogger("nestor.notes")
 
 EXTENSION = ".md"
 FICHIER_ORDRE = ".ordre.json"      # ordre choisi des groupes et des listes (sinon alphabétique)
+LISTE_TACHES = "Tâches"            # la liste des tâches dictées (suit ses renommages)
 LONGUEUR_NOM_MAX = 60
 LONGUEUR_TEXTE_MAX = 4000
 _ELEMENT = re.compile(r"^(\s*)[-*+] \[( |x|X)\] ?(.*)$")
@@ -374,9 +375,14 @@ class Carnet:
             o = json.loads((self.racine / FICHIER_ORDRE).read_text(encoding="utf-8"))
             return {"groupes": [str(g) for g in o.get("groupes", [])],
                     "listes": {str(g): [str(n) for n in noms]
-                               for g, noms in dict(o.get("listes", {})).items()}}
+                               for g, noms in dict(o.get("listes", {})).items()},
+                    "taches": str(o.get("taches") or "")}
         except (OSError, ValueError, AttributeError, TypeError):
-            return {"groupes": [], "listes": {}}
+            return {"groupes": [], "listes": {}, "taches": ""}
+
+    def liste_taches(self) -> str:
+        """Le chemin de la liste des tâches (« Tâches », ou son nouveau nom si on l'a renommée)."""
+        return self._ordre()["taches"] or LISTE_TACHES
 
     def _enregistrer_ordre(self, ordre: dict) -> None:
         f = self.racine / FICHIER_ORDRE
@@ -409,8 +415,15 @@ class Carnet:
 
     def _renommer_dans_ordre(self, ancien_groupe: str, ancien_nom: str | None,
                              groupe: str, nom: str | None) -> None:
-        """Après un renommage, la liste (ou le groupe, nom None) garde sa place."""
+        """Après un renommage, la liste (ou le groupe, nom None) garde sa place ; la liste des
+        tâches est suivie."""
         o = self._ordre()
+        taches = o["taches"] or LISTE_TACHES
+        if ancien_nom is None:
+            if taches.startswith(ancien_groupe + "/"):
+                o["taches"] = groupe + taches[len(ancien_groupe):]
+        elif taches == (f"{ancien_groupe}/{ancien_nom}" if ancien_groupe else ancien_nom):
+            o["taches"] = f"{groupe}/{nom}" if groupe else nom
         if ancien_nom is None:                       # un groupe
             o["groupes"] = [groupe if g == ancien_groupe else g for g in o["groupes"]]
             if ancien_groupe in o["listes"]:

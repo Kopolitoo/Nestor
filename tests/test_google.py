@@ -237,3 +237,52 @@ def test_supprimer_une_liste_reliee(tmp_path, carnet, g):
     assert sorted(service.etat["listes"]) == ["Tâches"]
     assert service.etat["listes_a_supprimer"] == []
     assert not any(x["chemin"].startswith("Google/") for x in carnet.listes())
+
+
+def test_renommer_une_liste_reliee(tmp_path, carnet, g):
+    import http.client, json, threading
+    import faux
+    from nestor.assistant import Assistant
+    from nestor.maison import Maison
+    from nestor.serveur import creer_serveur
+    renommees = []
+    g.renommer_liste = lambda liste_id, titre: renommees.append((liste_id, titre))
+    g.autres_listes = [{"id": "LISTE2", "title": "handicap"}]
+    carnet.ajouter("Tâches", "A")
+    (tmp_path / "google_jeton.json").write_text("{}", encoding="utf-8")
+    service = Google(carnet, dossier=tmp_path, fabrique_api=lambda: g)
+    service.synchroniser()
+    assert service.lien_liste("Google/Handicap") == "liee"
+    m = Maison(faux.CONFIG, faux.fabrique_appareil, faux.fabrique_imprimante)
+    s = creer_serveur(m, 0, carnet=carnet, google=service)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+
+    def post(chemin, corps):
+        c = http.client.HTTPConnection("127.0.0.1", s.server_address[1], timeout=5)
+        c.request("POST", chemin, json.dumps(corps), {"X-Nestor": "1", "Content-Type": "application/json"})
+        return json.loads(c.getresponse().read())
+    try:
+        # La liste principale renommée : toujours la principale, le nom part vers Google.
+        assert post("/notes/renommer", {"chemin": "Tâches", "nom": "Liste de kopolito", "groupe": ""})["ok"]
+        assert service.lien_liste("Liste de kopolito") == "principale"
+        assert carnet.liste_taches() == "Liste de kopolito"
+        service.synchroniser()
+        assert renommees == [("LISTE1", "Liste de kopolito")]
+        assert "Tâches" not in {x["chemin"] for x in carnet.listes()}       # pas recréée
+        # Le groupe renommé : les listes reliées le suivent.
+        assert post("/notes/renommer-groupe", {"groupe": "Google", "nom": "Mes listes Google"})["ok"]
+        assert service.lien_liste("Mes listes Google/Handicap") == "liee"
+        service.synchroniser()
+        chemins = {x["chemin"] for x in carnet.listes()}
+        assert "Mes listes Google/Handicap" in chemins and not {"Tâches", "Google/Handicap"} & chemins
+        # La voix range les tâches dans la liste renommée.
+        a = Assistant(m, carnet)
+        a.phrase("ajoute une tâche appeler Paul")
+        assert a.repondre("pas de rappel").ok
+        assert [e["texte"] for e in carnet.lire("Liste de kopolito")["elements"]][-1] == "appeler Paul"
+        # (l'état est gardé entre deux démarrages)
+        assert Google(carnet, dossier=tmp_path, fabrique_api=lambda: g).lien_liste("Liste de kopolito") == "principale"
+    finally:
+        s.shutdown()
+        s.server_close()
+        g.autres_listes = []
