@@ -24,18 +24,39 @@ Prunel (regard)  ─┼─►  Nestor (http://127.0.0.1:8765)  ─►  prises et
 
 ## Installer et lancer
 
-1. `installer.ps1` (déjà fait sur ce PC).
+**Avec l'installateur** (Windows 10 ou 11, 64 bits) : télécharger
+`Nestor-<version>-setup.exe` sur la page
+[Releases](https://github.com/Kopolitoo/Nestor/releases) (ou sur https://kopol.xyz), le lancer
+et cliquer sur « Installer ». Pas besoin de droits administrateur : Nestor va dans
+`%LOCALAPPDATA%\Programs\Nestor`, et l'installateur télécharge Python 3.12 et les modules
+(environ 100 Mo). Il ajoute Nestor au menu Démarrer, au Bureau et au démarrage de Windows
+(les rappels ne sonnent que si Nestor tourne). Le raccourci « Nestor » démarre Nestor s'il ne
+tourne pas et ouvre sa page dans le navigateur. Outils dans le menu Démarrer, dossier
+« Nestor - outils » : Nestor avec le journal, Récupérer les clés des appareils Tuya, Réparer
+l'installation. Une nouvelle version s'installe par-dessus ; la désinstallation (Paramètres >
+Applications) garde les notes, l'agenda, les clés des appareils et l'historique.
+
+L'installateur est fabriqué et essayé par GitHub (`.github/workflows/installateur.yml`,
+`installation/Nestor.iss`). Publier une version : mettre le numéro dans `nestor/__init__.py`,
+puis onglet « Actions » > « Installateur » > « Run workflow » : une release en brouillon est
+préparée, à relire puis publier.
+
+**Depuis le code** :
+
+1. `installer.ps1` (Python 3.12 dans `.python`, modules dans `.venv`).
 2. Clés des appareils : page http://127.0.0.1:8765/reglages, rubrique « Compte Tuya » (ou
    `outils\recuperer_cles.bat`, la même chose dans une fenêtre à part). Il faut le « code
    utilisateur » de l'application Tuya ou Smart Life (Moi → ⚙ Paramètres → Compte et
    sécurité → Code utilisateur), puis scanner le QR code avec l'application. Cela écrit
    `config\appareils.yaml`. À refaire si un appareil est réappairé (sa clé change alors).
 3. `lancer.bat` (en arrière-plan) ou `lancer_console.bat` (avec le journal à l'écran).
-   Journal : `logs\nestor.log`.
-4. Démarrage avec Windows : `demarrage_windows.ps1` (déjà fait sur ce PC ; `-Retirer` pour
-   l'enlever). Il met un raccourci « Nestor » dans le dossier Démarrage de Windows, qui lance
+   Journal : `logs\nestor.log`. `python -m nestor --ouvrir` ouvre aussi la page.
+4. Démarrage avec Windows : `demarrage_windows.ps1` (`-Retirer` pour l'enlever). Il met un
+   raccourci « Nestor » dans le dossier Démarrage de Windows, qui lance
    `demarrer_nestor.pyw`, sans fenêtre. Une seule instance : une seconde
-   s'arrête d'elle-même.
+   s'arrête d'elle-même. Attention : l'installateur utilise le même raccourci « Nestor » ;
+   sur un PC qui fait tourner Nestor depuis le code, décocher « Démarrer Nestor avec
+   Windows » si on l'installe aussi.
 
 ## Ce qu'il comprend (phrases de Vocea)
 

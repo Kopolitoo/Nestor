@@ -52,6 +52,14 @@ contenu des notes, clés des appareils).
 - **Démarrage** : un raccourci « Nestor » dans le dossier Démarrage de Windows (une entrée
   `pythonw` sans nom s'affichait « Program » et avait été désactivée par erreur).
 
+- **Installateur** (14/12/2026) : `Nestor-<version>-setup.exe`, Inno Setup, sur le modèle de
+  Vocea (lui-même calqué sur Prunel) : installé pour l'utilisateur seul
+  (`%LOCALAPPDATA%\Programs\Nestor`), Python et modules téléchargés par uv, lanceur
+  `Nestor.exe` (nom et icône dans Windows ; `--ouvrir` ouvre la page). Démarrage avec Windows
+  coché par défaut, contrairement à Vocea : sans Nestor en marche, pas de rappels. Fabriqué et
+  essayé par GitHub ; une release se prépare en brouillon depuis l'onglet Actions. Lien de
+  téléchargement sur la page Nestor de kopol.xyz. Première version publique : 0.1.0.
+
 ## Reports et travaux en cours
 
 - **22 (dictée sans clic)** et **25 (mot-clé au choix)** : reportées par l'utilisateur le
