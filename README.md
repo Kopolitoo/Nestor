@@ -379,6 +379,20 @@ Ajouté d'après les notes `Projets/Nestor` (09/12/2026), par ordre de priorité
 33. **Pièce jointe** à une note : un fichier copié dans `Documents\Nestor`, ouvert d'un clic,
     retiré si besoin.
 
+Ajouté d'après les notes `Projets/Nestor` (14/12/2026) :
+34. **Liste créée dans le groupe « Google »** : elle devrait être créée aussi dans Google Tasks
+    et synchronisée (avec l'icône). Aujourd'hui, seules les listes venues de Google le sont.
+35. **Curseur après « Ajouter »** : après un ajout au bouton, le champ d'ajout reprend le
+    focus, prêt pour la saisie suivante.
+36. **Grand écran sans défiler** : sur un PC à grand écran, tout doit tenir sans faire défiler,
+    au lieu d'une mise en page de téléphone (exemple donné : « les 5 cartes de logiciels »).
+    À préciser avec l'utilisateur : quelles pages.
+37. **Glisser une tâche sur une autre** pour en faire une sous-tâche (et l'en sortir).
+38. **Contacts** synchronisés avec Google Contacts (nouvelle autorisation Google), et un
+    rendez-vous relié à un contact.
+39. **Dates dictées** : « 0 4 0 4 1973 » devrait s'écrire 04/04/1973. Sans doute côté Vocea
+    (dictée libre) : à vérifier avant tout.
+
 À faire (domotique) :
 9. **Mode musique des ampoules** (couleur et intensité qui suivent la musique). Les ampoules
    n'ont pas de micro : c'est l'application qui écoute et leur envoie les couleurs. Nestor le

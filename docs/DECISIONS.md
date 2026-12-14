@@ -1,0 +1,88 @@
+# Nestor — décisions, état et travaux en cours
+
+Ce fichier garde ce que le README ne dit pas : pourquoi les choses sont ainsi, ce que
+l'utilisateur a décidé, et où en sont les travaux. À tenir à jour à chaque étape.
+Le dépôt est public : aucune donnée personnelle ici (noms d'agendas, identifiants Google,
+contenu des notes, clés des appareils).
+
+## Pour qui, et comment il s'en sert
+
+- Le propriétaire a la SLA. Il utilise l'ordinateur à la voix avec **Vocea**
+  (`D:\TRAVAIL\VOCEA`) et au regard avec **Prunel** (`D:\TRAVAIL\YEUX\Prunel`, suivi oculaire).
+- Le glisser-déposer de Prunel : bouton de la souris appuyé, déplacement, puis relâché ; Prunel
+  montre une loupe pendant le geste (la page peut perdre le focus : ne pas abandonner un
+  glissement pour autant). Le glisser-déposer des pages utilise donc les événements `pointer`,
+  pas le glisser-déposer HTML.
+- Il teste chaque étape lui-même et dit « testé et approuvé » : on ne passe à la suivante
+  qu'après. Toujours dire ce qui n'a pas été essayé sur les vrais appareils ou le vrai Google.
+
+## Décisions (06/12/2026 et après)
+
+- **Nom** : « Maison » est devenu **Nestor** le 06/12/2026. Nestor est l'assistant ; la
+  domotique n'en est qu'une partie.
+- **Mot-clé « Nestor »** devant toutes les commandes de l'assistant dans Vocea, domotique
+  comprise : la phrase entière part à Nestor (Vocea PR #30). Le choix du mot-clé (Edgar,
+  « OK Nabou »…) est l'étape 25, reportée.
+- **Une seule interface** : des pages web dans le navigateur. Prunel n'a qu'un bouton qui
+  les ouvre (sa page native « Maison » a été retirée).
+- **Local d'abord** : tout marche sans Internet. Les données vivent sur le PC, dans
+  `Documents\Nestor` (chez l'utilisateur, Documents est redirigé vers `D:\Docs`). Google
+  (Tasks, Agenda) n'est qu'une copie facultative, qu'on peut couper. La bibliothèque Google
+  a été acceptée ; en cas de conflit, la version locale gagne.
+- **Fichiers lisibles** : notes en Markdown (un fichier par liste, un sous-dossier par
+  groupe), notation des cases et des priorités d'Obsidian Tasks (⏫ / 🔽), rappel
+  `⏰ AAAA-MM-JJ HH:MM`, sous-tâches `  - [ ] …`. Agenda : un fichier par agenda.
+- **Pages** : l'écran est en 4K et Prunel est précis. Les listes peuvent être **denses**
+  (petits boutons et textes acceptés, A− / A+ pour la taille) ; les gros boutons sont pour les
+  écrans à peu d'actions et pour les confirmations. Éviter de faire défiler sur grand écran.
+  Éléments d'une liste sur **deux colonnes indépendantes** (chaque élément garde sa hauteur).
+- **Confirmations** : à la voix et par un gros bouton ; elles montrent ce qui sera supprimé.
+  Après un déplacement ou une modification, un bouton « ↩ Annuler ».
+- **Partage** : WhatsApp Desktop (Nestor ouvre le lien `whatsapp://`, l'utilisateur envoie
+  lui-même), e-mail, copier.
+- **Google Tasks** : toutes les listes de Google sont synchronisées. La liste principale de
+  Google va avec « Tâches » (l'utilisateur a choisi de garder ce nom) ; les autres sont dans
+  le groupe « Google », avec l'icône Google. La priorité et l'heure du rappel restent dans
+  Nestor (Google ne garde que le jour).
+- **Google Agenda** : tous les agendas, dans les deux sens (lecture seule respectée), rappel
+  1 h avant. Les séries arrivent entières (`singleEvents=false`).
+- **Google Keep** (étape 27) : l'API officielle est réservée aux comptes Google Workspace.
+  Piste retenue : un import ponctuel depuis Google Takeout. Attention : les listes nommées
+  du panneau « Tasks » de Google sont des listes Google Tasks (déjà synchronisées), pas Keep.
+- **Démarrage** : un raccourci « Nestor » dans le dossier Démarrage de Windows (une entrée
+  `pythonw` sans nom s'affichait « Program » et avait été désactivée par erreur).
+
+## Reports et travaux en cours
+
+- **22 (dictée sans clic)** et **25 (mot-clé au choix)** : reportées par l'utilisateur le
+  09/12/2026.
+- **26 (commandes Vocea fournies par Nestor)** : commencée puis mise en pause, rien modifié.
+  Plan : Nestor publie `GET /commandes` ; Vocea les écrit dans `config/commandes_nestor.yaml`
+  et les montre avec l'origine « Nestor » dans son éditeur (comme les commandes « vocea » :
+  modifier crée une copie personnelle, avec une alerte). Vocea a une PR #31 ouverte (branche
+  `remarques-decembre`, qui touche `editor.py` et `config.py`) : travailler dans un worktree
+  empilé sur cette branche.
+- Ancienne idée : dicter une note libre avec Vocea (il faudrait une partie « texte libre »
+  dans les commandes de Vocea).
+- La page web n'a pas le délai doublé des boutons d'action qu'avait la page native de
+  Prunel : à surveiller.
+
+## Faits notables par étape (récent)
+
+- 28 : une liste supprimée va dans `Documents\Nestor\Corbeille` ; la liste principale de
+  Google ne peut pas être supprimée.
+- 29 : la couleur des tâches dans l'agenda (rouge vif par défaut) reste dans Nestor.
+- 31 : migration des séries faite le 10/12/2026 (sauvegarde préalable dans
+  `Documents\Nestor\Sauvegardes`). « ↩ Annuler » de l'agenda : 20 retours, gardés en mémoire
+  (perdus au redémarrage), refusé si l'agenda a changé depuis.
+- 32 : aucune sous-tâche n'existait avant ; un seul niveau, comme Google Tasks. Dans l'écran
+  ⋯ d'une tâche, ses sous-tâches sont à droite.
+- Renommer une liste reliée à Google garde le lien (le nouveau nom part vers Google) ; la
+  principale est marquée dans `google_synchro.json`, la liste des tâches de la voix dans
+  `Notes\.ordre.json`. Pas encore géré : un renommage fait dans Google.
+
+## Non essayé sur le vrai Google (à surveiller)
+
+Envoi d'une série, d'une série coupée ou d'exceptions ; synchro des sous-tâches (création
+sous une tâche, déplacement) ; « ↩ Annuler » d'un changement déjà envoyé ; envoi du nouveau nom
+d'une liste renommée.

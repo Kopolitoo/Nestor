@@ -1,8 +1,11 @@
 # Notes pour Claude — Nestor
 
-Nestor (ex-« Maison », renommé le 06/12/2026) : assistant local pour Vocea et Prunel. Aujourd'hui
-la domotique (prises et ampoules Tuya, imprimante K1) ; ensuite notes, tâches, agenda. Pour Vocea
-(`D:\TRAVAIL\VOCEA`) et Prunel (`D:\TRAVAIL\YEUX\Prunel`). Fonctionnement : `README.md`.
+Nestor (ex-« Maison », renommé le 06/12/2026) : assistant local pour Vocea et Prunel :
+domotique (prises et ampoules Tuya, imprimante K1), notes et listes, tâches avec rappels,
+agenda, synchro facultative avec Google Tasks et Google Agenda. Pour Vocea
+(`D:\TRAVAIL\VOCEA`) et Prunel (`D:\TRAVAIL\YEUX\Prunel`). Fonctionnement et feuille de
+route : `README.md`. Décisions, préférences, état et travaux en cours : `docs/DECISIONS.md`
+(à lire avant une étape, à mettre à jour après).
 
 - Le propriétaire a la SLA : Vocea et Prunel sont ses moyens d'utiliser l'ordinateur. Nestor
   tourne dans son propre processus : une erreur ici ne doit jamais toucher la dictée.
@@ -13,10 +16,21 @@ la domotique (prises et ampoules Tuya, imprimante K1) ; ensuite notes, tâches, 
 - `config/appareils.yaml` contient les clés locales : personnel, jamais dans git ni dans un
   message. `logs/` reste aussi hors de git.
 - Tests : `.venv\Scripts\python.exe -m pytest tests` (faux appareils, sans réseau).
-  Toujours dire ce qui n'a pas été essayé sur les vrais appareils.
+  Toujours dire ce qui n'a pas été essayé sur les vrais appareils (ni sur le vrai Google).
 - **Local d'abord** : tout doit marcher sans Internet ; Google (Tasks, Agenda) n'est qu'une
   copie facultative. Les données personnelles (notes…) vont dans le dossier de l'utilisateur
-  (`Documents\Nestor`), jamais dans le dépôt (il est public).
-- Prunel ouvre les pages web de Nestor dans le navigateur : une seule interface, grands
-  boutons pour le regard, tout visible sans défiler.
+  (`Documents\Nestor` ; chez l'utilisateur, `D:\Docs\Nestor`), jamais dans le dépôt (il est
+  public). Dans ce dossier, `google_jeton.json` et `client_secret_….json` sont secrets : ne
+  jamais les afficher ni les copier. Avant une migration des données : sauvegarde dans
+  `Documents\Nestor\Sauvegardes`, et essai à blanc sur une copie.
+- Prunel ouvre les pages web de Nestor dans le navigateur : une seule interface. Écran 4K :
+  les listes peuvent être denses (petits boutons acceptés) ; gros boutons pour les écrans à
+  peu d'actions et les confirmations ; éviter de faire défiler. Glisser-déposer en événements
+  `pointer` (celui de Prunel appuie, déplace, relâche ; la page peut perdre le focus).
+- Nestor tourne en `pythonw` (`demarrer_nestor.pyw`) sur http://127.0.0.1:8765, lancé par le
+  raccourci « Nestor » du dossier Démarrage de Windows. Pour le relancer après un changement :
+  arrêter ce processus, puis ouvrir le raccourci. Les POST demandent l'en-tête `X-Nestor: 1`.
+- L'utilisateur teste chaque étape avant la suivante. Commits en français, poussés sur
+  `main` une fois les tests passés ; tenir à jour la feuille de route du README et
+  `docs/DECISIONS.md`.
 - L'interface WebSocket de la K1 (port 9999) n'est pas documentée : on ne fait que lire.
