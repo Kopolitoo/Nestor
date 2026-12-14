@@ -104,9 +104,10 @@ PAGE_MAISON = Path(__file__).with_name("maison.html")
 PAGE_REGLAGES = Path(__file__).with_name("reglages.html")
 PAGE_NOTES = Path(__file__).with_name("notes.html")
 PAGE_AGENDA = Path(__file__).with_name("agenda.html")
+ICONE = Path(__file__).with_name("nestor.ico")     # icône de l'onglet du navigateur
 # La page n'a le droit de parler qu'à Nestor ; rien d'extérieur (ni police, ni script).
 CSP_PAGE = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
-            "connect-src 'self'; img-src data:; frame-ancestors 'none'")
+            "connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'")
 DUREE_MAX_S = 400 * 86400
 
 
@@ -170,6 +171,16 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
             self.send_header("Content-Length", str(len(corps)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Security-Policy", CSP_PAGE)
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(corps)
+
+        def _icone(self):
+            corps = ICONE.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "image/x-icon")
+            self.send_header("Content-Length", str(len(corps)))
+            self.send_header("Cache-Control", "max-age=86400")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             self.wfile.write(corps)
@@ -571,6 +582,8 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                 return self._html(PAGE_NOTES.read_bytes())
             if p == ["agenda"]:
                 return self._html(PAGE_AGENDA.read_bytes())
+            if p == ["favicon.ico"]:
+                return self._icone()
             if p and p[0] == "agenda":
                 return self._agenda(p, "GET")
             if p and p[0] == "notes":
