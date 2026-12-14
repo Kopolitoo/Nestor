@@ -1,0 +1,169 @@
+# L'installateur Nestor-<version>-setup.exe (Inno Setup, voir installation/Nestor.iss).
+#
+# - À chaque pull request ou envoi sur main qui touche l'installation : GitHub fabrique
+#   l'installateur et l'essaie (installation, démarrage, mise à jour par-dessus,
+#   désinstallation). Il est téléchargeable dans l'onglet « Actions », rubrique « Artifacts »,
+#   pendant 7 jours. Rien n'est publié.
+# - Publier une version : onglet « Actions » > « Installateur » > « Run workflow », taper le
+#   numéro de version (le même que nestor/__init__.py, par exemple 0.1.0). GitHub fabrique
+#   l'installateur et prépare une release en BROUILLON. Rien n'est public : ouvrir la page
+#   « Releases », relire le brouillon et cliquer « Publish release ». L'étiquette v0.1.0 est
+#   créée à ce moment-là.
+
+name: Installateur
+
+on:
+  pull_request:
+    paths:
+      - "installation/**"
+      - "installer.ps1"
+      - "outils/**"
+      - "nestor/__main__.py"
+      - "requirements.txt"
+      - ".github/workflows/installateur.yml"
+  push:
+    branches: [main]
+    paths:
+      - "installation/**"
+      - "installer.ps1"
+      - "outils/**"
+      - "nestor/__main__.py"
+      - "requirements.txt"
+      - ".github/workflows/installateur.yml"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Numéro de version, trois nombres séparés par des points (par exemple 0.1.0)"
+        required: true
+
+# Écriture : nécessaire pour préparer le brouillon de release (seulement à la main).
+permissions:
+  contents: write
+
+concurrency:
+  group: installateur-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  installateur:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Numéro de version
+        shell: pwsh
+        run: |
+          $code = (Select-String -Path nestor/__init__.py -Pattern '__version__ = "(.+)"').Matches[0].Groups[1].Value
+          $version = '${{ inputs.version }}'
+          if ('${{ github.event_name }}' -eq 'workflow_dispatch') {
+            if ($version -notmatch '^\d+\.\d+\.\d+$') { Write-Host "::error::'$version' n'est pas un numéro comme 0.1.0"; exit 1 }
+            if ('${{ github.ref }}' -ne 'refs/heads/main') { Write-Host "::error::Une version se publie depuis main seulement."; exit 1 }
+            if ($version -ne $code) { Write-Host "::error::nestor/__init__.py indique $code, pas $version : le mettre à jour d'abord."; exit 1 }
+            gh release view "v$version" 2>$null
+            if ($LASTEXITCODE -eq 0) { Write-Host "::error::La version $version existe déjà (page Releases)."; exit 1 }
+            $global:LASTEXITCODE = 0
+          } else {
+            $version = $code
+          }
+          "VERSION=$version" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - name: Vérifier la syntaxe de installer.ps1
+        shell: pwsh
+        run: |
+          $erreurs = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD/installer.ps1", [ref]$null, [ref]$erreurs) | Out-Null
+          if ($erreurs) { $erreurs | ForEach-Object { Write-Host "::error::installer.ps1 : $_" }; exit 1 }
+
+      - name: Fabriquer l'installateur
+        shell: pwsh
+        run: ./installation/fabriquer.ps1 $env:VERSION build/installateur
+
+      # Rien de personnel dans le dépôt (voir .gitignore), mais on vérifie quand même que
+      # la copie à livrer ne contient ni clés des appareils, ni journal, ni données, ni jeton.
+      - name: Vérifier qu'aucun fichier personnel n'est dans la copie
+        shell: pwsh
+        run: |
+          $interdits = '*.log', 'appareils.yaml', 'appareils.precedent.yaml', 'devices.json', 'tinytuya.json', 'google_jeton.json', 'client_secret*.json', '*.sqlite3'
+          $trouves = @(Get-ChildItem config, nestor, outils -Recurse -Include $interdits)
+          $trouves += Get-ChildItem . -Directory | Where-Object { $_.Name -in 'donnees', 'logs' }
+          if ($trouves) { $trouves | ForEach-Object { Write-Host "::error::Ne doit pas être livré : $($_.FullName)" }; exit 1 }
+          Write-Host 'OK : rien de personnel.'
+
+      # Installation pour de vrai, sans fenêtre, puis vérification que Nestor se charge et
+      # répond, mise à jour par-dessus, puis désinstallation.
+      - name: Essayer l'installateur
+        shell: pwsh
+        run: |
+          $setup = "build/installateur/Nestor-$env:VERSION-setup.exe"
+          Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$PWD\build\setup.log" -Wait
+          $app = "$env:LOCALAPPDATA\Programs\Nestor"
+          Get-Content "$app\logs\installation.log" -ErrorAction SilentlyContinue | Select-Object -Last 30
+          if (-not (Test-Path "$app\.venv\Scripts\pythonw.exe")) { Get-Content "$PWD\build\setup.log"; Write-Host "::error::.venv absent : l'installation de l'environnement a échoué."; exit 1 }
+          Push-Location $app
+          & "$app\.venv\Scripts\python.exe" -c "import nestor, nestor.serveur, tinytuya, yaml, qrcode, requests, google.auth, google_auth_oauthlib, tuya_sharing; print('Nestor', nestor.__version__, 'OK')"
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error::Nestor ne se charge pas."; exit 1 }
+          Pop-Location
+          foreach ($r in "Nestor.lnk", "Nestor - outils") {
+            if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\$r")) { Write-Host "::error::Menu Démarrer : $r absent."; exit 1 }
+          }
+          if (-not (Test-Path "$([Environment]::GetFolderPath('Startup'))\Nestor.lnk")) { Write-Host "::error::Raccourci du démarrage de Windows absent."; exit 1 }
+          # Le lanceur : son nom pour Windows, puis Nestor doit répondre sur 127.0.0.1:8765.
+          $description = (Get-Item "$app\Nestor.exe").VersionInfo.FileDescription
+          if ($description -ne 'Nestor') { Write-Host "::error::Nestor.exe s'appelle « $description » pour Windows."; exit 1 }
+          Start-Process "$app\Nestor.exe"
+          $sante = $null
+          for ($i = 0; $i -lt 30 -and -not $sante; $i++) {
+            Start-Sleep 1
+            try { $sante = Invoke-RestMethod http://127.0.0.1:8765/sante -TimeoutSec 2 } catch { }
+          }
+          Get-Content "$app\logs\nestor.log" -ErrorAction SilentlyContinue | Select-Object -Last 15
+          if (-not $sante -or $sante.version -ne $env:VERSION) { Write-Host "::error::Nestor ne répond pas sur http://127.0.0.1:8765/sante."; exit 1 }
+          Write-Host "Nestor répond : version $($sante.version)"
+          $page = Invoke-WebRequest http://127.0.0.1:8765/notes -UseBasicParsing
+          if ($page.StatusCode -ne 200) { Write-Host "::error::La page des notes ne s'affiche pas."; exit 1 }
+          # Mise à jour par-dessus, Nestor en marche : il doit être fermé, puis l'installation réussir.
+          Remove-Item "$app\logs\installation.log"
+          Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$PWD\build\setup2.log" -Wait
+          Get-Content "$app\logs\installation.log" | Select-Object -Last 10
+          if (-not (Select-String -Path "$app\logs\installation.log" -Pattern 'Installation terminée' -Quiet)) { Write-Host "::error::La mise à jour par-dessus a échoué."; exit 1 }
+          $restants = @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like "$app\*" })
+          if ($restants) { Write-Host "::error::Nestor n'a pas été fermé avant la mise à jour."; exit 1 }
+          # Comme chez Vocea : un .venv dont Python ne démarre plus doit être refait.
+          (Get-Content "$app\.venv\pyvenv.cfg") -replace '^home = .*$', 'home = C:\introuvable' | Set-Content "$app\.venv\pyvenv.cfg"
+          Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$PWD\build\setup3.log" -Wait
+          & "$app\.venv\Scripts\python.exe" -c "print('Python du .venv refait : OK')"
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error::Le .venv cassé n'a pas été refait."; exit 1 }
+          # Désinstallation : l'environnement part, les fichiers personnels restent.
+          New-Item -ItemType File -Force "$app\config\appareils.yaml" | Out-Null
+          Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait
+          # Le désinstallateur se relance depuis un dossier temporaire : attendre qu'il ait fini.
+          for ($i = 0; $i -lt 60 -and (Test-Path "$app\.venv"); $i++) { Start-Sleep 2 }
+          if (Test-Path "$app\.venv") { Write-Host "::error::La désinstallation a laissé .venv."; exit 1 }
+          if (-not (Test-Path "$app\config\appareils.yaml")) { Write-Host "::error::La désinstallation a effacé les clés des appareils."; exit 1 }
+          if (-not (Test-Path "$([Environment]::GetFolderPath('MyDocuments'))\Nestor\Notes")) { Write-Host "::error::La désinstallation a effacé les notes."; exit 1 }
+          if (Test-Path "$([Environment]::GetFolderPath('Startup'))\Nestor.lnk") { Write-Host "::error::Le raccourci de démarrage est resté."; exit 1 }
+          Write-Host 'OK : installation, démarrage, mise à jour et désinstallation.'
+
+      - name: Garder l'installateur (onglet Actions)
+        if: github.event_name != 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nestor-${{ env.VERSION }}-setup
+          path: build/installateur/Nestor-${{ env.VERSION }}-setup.exe
+          retention-days: 7
+
+      # Le brouillon liste les pull requests fusionnées depuis la version précédente.
+      - name: Préparer le brouillon de release
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: |
+          gh release create "v$env:VERSION" "build/installateur/Nestor-$env:VERSION-setup.exe" `
+            --draft `
+            --target "${{ github.sha }}" `
+            --title "Nestor $env:VERSION" `
+            --generate-notes

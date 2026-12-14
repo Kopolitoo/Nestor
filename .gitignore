@@ -14,3 +14,8 @@ tinytuya.json
 
 # Historique de la consommation (vie de la maison)
 donnees/
+
+# Fabriqués par installation\fabriquer.ps1
+build/
+outils/uv/
+Nestor.exe

@@ -1,10 +1,12 @@
-"""Lancer le service : python -m nestor [--console] [--port N]"""
+"""Lancer le service : python -m nestor [--console] [--port N] [--ouvrir]"""
 
 from __future__ import annotations
 
 import argparse
 import logging
 import sys
+import threading
+import webbrowser
 from logging.handlers import RotatingFileHandler
 
 from . import __version__, config
@@ -35,6 +37,8 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="nestor", description="Nestor, l'assistant local (domotique, notes…)")
     parser.add_argument("--console", action="store_true", help="journal visible à l'écran")
     parser.add_argument("--port", type=int, default=None)
+    parser.add_argument("--ouvrir", action="store_true",
+                        help="ouvre la page de Nestor dans le navigateur (lance Nestor s'il ne tourne pas)")
     args = parser.parse_args(argv)
 
     preparer_journal(args.console)
@@ -64,6 +68,9 @@ def main(argv=None) -> int:
     except OSError:
         # Port déjà pris : Nestor tourne sans doute déjà (une seule instance).
         log.warning("Le port %s est déjà utilisé : Nestor tourne sans doute déjà.", port)
+        if args.ouvrir:
+            webbrowser.open(f"http://127.0.0.1:{port}/")
+            return 0
         return 1
 
     log.info("Nestor %s démarre sur http://127.0.0.1:%s (%d appareils, %d imprimantes)",
@@ -74,6 +81,9 @@ def main(argv=None) -> int:
         rappels.demarrer()          # notifications Windows à l'heure des tâches
     if google:
         google.demarrer()           # synchro Google Tasks (seulement une fois connecté)
+    if args.ouvrir:
+        # Après le démarrage du serveur : la page répond aussitôt.
+        threading.Timer(0.5, webbrowser.open, (f"http://127.0.0.1:{port}/",)).start()
     try:
         serveur.serve_forever()
     except KeyboardInterrupt:
