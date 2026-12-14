@@ -59,6 +59,12 @@ contenu des notes, clés des appareils).
   coché par défaut, contrairement à Vocea : sans Nestor en marche, pas de rappels. Fabriqué et
   essayé par GitHub ; une release se prépare en brouillon depuis l'onglet Actions. Lien de
   téléchargement sur la page Nestor de kopol.xyz. Première version publique : 0.1.0.
+  0.1.1 (15/12/2026) : sur certains Windows 11, uv voit refuser le lien `cpython-3.12-…`
+  (erreur 448) à la première installation ; `installer.ps1` continue si Python est là (même
+  correctif dans Vocea 0.1.1). Depuis le 15/12/2026, le propriétaire n'utilise plus que les
+  versions installées (`%LOCALAPPDATA%\Programs\Nestor`) : `D:\TRAVAIL\NESTOR` sert au
+  développement, et une modification s'essaie avec l'installateur (artefact de la PR).
+  Bascule testée et approuvée.
 
 ## Reports et travaux en cours
 
