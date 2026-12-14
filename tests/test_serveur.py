@@ -114,3 +114,14 @@ def test_mot_cle_nestor_retire(serveur):
     _, port = serveur
     code, r = appel(port, "POST", "/phrase", {"texte": "Nestor, allume la télé"})
     assert code == 200 and r["reponse"] == "Télévision allumée."
+
+
+def test_icone_de_l_onglet(serveur):
+    _, port = serveur
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    c.request("GET", "/favicon.ico")
+    r = c.getresponse()
+    corps = r.read()
+    assert r.status == 200
+    assert r.getheader("Content-Type") == "image/x-icon"
+    assert corps[:4] == b"\x00\x00\x01\x00"      # en-tête d'un fichier .ico

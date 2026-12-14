@@ -28,6 +28,7 @@ $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut($raccourci)
 $lnk.TargetPath = $pythonw
 $lnk.Arguments = "`"$script`""
 $lnk.WorkingDirectory = $PSScriptRoot
+$lnk.IconLocation = (Join-Path $PSScriptRoot "nestor\nestor.ico") + ",0"
 $lnk.Description = "Nestor - assistant local (domotique, notes) pour Vocea et Prunel"
 $lnk.Save()
 Write-Host "Nestor démarrera avec Windows : $raccourci"
