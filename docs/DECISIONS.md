@@ -107,7 +107,8 @@ contenu des notes, clés des appareils).
   `Notes\.ordre.json`. Pas encore géré : un renommage fait dans Google.
 - **Lot du 16/12/2026** (branche `ameliorations`, version 0.1.2) : étapes 35, 34, 37 et 33,
   plus le curseur après la création d'une liste. Rien d'essayé par l'utilisateur avant la
-  version : à essayer avec l'installateur 0.1.2.
+  version : à essayer avec l'installateur 0.1.2. Version 0.1.3 (branche `corrections`) : la
+  pièce jointe ouverte passe devant le navigateur.
 - 35 (16/12/2026) : après « ➕ Ajouter », le champ d'ajout reprend le focus, même si l'ajout
   échoue ou si le champ était vide. Ajouté à la demande de l'utilisateur : après la création
   d'une liste (➕ Nouvelle liste), le curseur est aussi dans son champ d'ajout. À essayer avec
@@ -130,7 +131,10 @@ contenu des notes, clés des appareils).
   Un programme ou script joint (.exe, .bat, .ps1…) n'est jamais lancé par un clic. Envoi
   en octets bruts (POST /notes/joindre, 100 Mo au plus). Pas essayé avec Prunel (bouton
   « Joindre » = fenêtre de choix de fichier de Windows ; glisser depuis l'Explorateur).
-  À essayer avec la prochaine version.
+  Correction (16/12/2026, branche `corrections`) : en 0.1.2, le fichier s'ouvrait derrière le
+  navigateur (Nestor tourne en fond, Windows lui interdit le premier plan) : l'utilisateur
+  croyait que rien ne se passait. `nestor/fenetres.py` cherche ensuite la fenêtre dont le
+  titre contient le nom du fichier et la met devant (essayé chez l'utilisateur : OK).
 
 ## Non essayé sur le vrai Google (à surveiller)
 

@@ -362,11 +362,11 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                 if p == ["notes", "ouvrir-piece"]:
                     f = carnet.chemin_piece(str(corps.get("nom") or ""))
                     if f.suffix.lower() in EXTENSIONS_A_NE_PAS_LANCER:
-                        assistant.ouvrir(str(f.parent))
+                        assistant.ouvrir_fichier(str(f.parent))
                         return self._json(200, {"ok": True, "reponse":
                                                 f"« {f.name} » est un programme : Nestor ne le lance "
                                                 "pas, voici son dossier."})
-                    assistant.ouvrir(str(f))
+                    assistant.ouvrir_fichier(str(f))
                     return self._json(200, {"ok": True})
                 if p == ["notes", "rattacher"]:
                     r = carnet.rattacher(chemin, int(corps.get("ligne")), corps.get("texte"),

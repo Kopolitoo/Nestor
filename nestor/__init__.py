@@ -3,4 +3,4 @@
 Pour l'instant : la domotique (prises, ampoules, imprimantes 3D). Ensuite : notes, tâches, agenda.
 """
 
-__version__ = "0.1.2"
+__version__ = "0.1.3"
