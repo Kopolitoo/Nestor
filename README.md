@@ -310,118 +310,136 @@ Ces tests utilisent de faux appareils : ils n'ont besoin ni du réseau ni des cl
 
 ## Feuille de route
 
-Fait :
-1. ~~Service, phrases, protections, état de la K1.~~
-2. ~~Clés des appareils (QR code) et essai réel des prises et des ampoules.~~
-3. ~~Vocea : commandes à partie variable et action « domotique » (son + vignette).~~
-   Réponse dite à voix haute : plus tard, avec la synthèse vocale de Vocea.
-4. ~~Prunel : bouton « Maison » (colonne de raccourcis), page de grands boutons.~~
-5. ~~Démarrage avec Windows~~ (raccourci « Nestor » dans le dossier Démarrage depuis le
+Point du 16/12/2026, d'après la liste `Projets/Nestor` des notes de l'utilisateur.
+
+### Fait
+
+- **1.** ~~Service, phrases, protections, état de la K1.~~
+- **2.** ~~Clés des appareils (QR code) et essai réel des prises et des ampoules.~~
+- **3.** ~~Vocea : commandes à partie variable et action « domotique » (son + vignette).~~
+- **4.** ~~Prunel : bouton « Maison » (colonne de raccourcis), page de grands boutons.~~
+- **5.** ~~Démarrage avec Windows~~ (raccourci « Nestor » dans le dossier Démarrage depuis le
    06/12/2026 : l'ancienne entrée s'affichait « Program » et avait été désactivée).
-6. ~~Historique graphique de la consommation (page web, Prunel, Vocea).~~
-7. ~~Page web « Maison » (mêmes fonctions que la page Maison de Prunel).~~
-12. ~~Renommage : Maison devient Nestor ; mot-clé « Nestor » dans Vocea ; Prunel ouvre les
+- **6.** ~~Historique graphique de la consommation (page web, Prunel, Vocea).~~
+- **7.** ~~Page web « Maison » (mêmes fonctions que la page Maison de Prunel).~~
+- **8.** ~~Page web de réglages : compte Tuya, ajout des appareils, pièces, prise mère,
+   protections, édition des appareils.~~ D'autres marques et protocoles un jour.
+- **12.** ~~Renommage : Maison devient Nestor ; mot-clé « Nestor » dans Vocea ; Prunel ouvre les
     pages dans le navigateur.~~
-13. ~~Notes et listes : fichiers Markdown dans `Documents\Nestor\Notes`, groupes, page web.~~
+- **13.** ~~Notes et listes : fichiers Markdown dans `Documents\Nestor\Notes`, groupes, page web.~~
     ~~Page dense (A− / A+), terminés en bas, renommer / déplacer une liste, renommer un
     groupe, notes sur plusieurs lignes.~~
-14. ~~Vocea : mot-clé « Nestor » (la phrase entière va à Nestor), créer / montrer une liste,
+- **14.** ~~Vocea : mot-clé « Nestor » (la phrase entière va à Nestor), créer / montrer une liste,
     ajouter une note, ajouter une tâche ; questions de suivi (Vocea PR #30).~~
-15. ~~Partage d'une liste : WhatsApp, e-mail, copier (page et voix).~~
-16. a. ~~Rappels des tâches sur le PC : dates dites en français, notification Windows et son,
+- **15.** ~~Partage d'une liste : WhatsApp, e-mail, copier (page et voix).~~
+- **16.** a. ~~Rappels des tâches sur le PC : dates dites en français, notification Windows et son,
     sans Internet.~~
     b. ~~Listes de Google Tasks synchronisées dans les deux sens (Tâches et groupe
-    « Google »), facultatif.~~ Plus tard : envoyer aussi une liste de Nestor vers Google.
-8. ~~Page web de réglages : compte Tuya, ajout des appareils, pièces, prise mère,
-   protections, édition des appareils.~~ D'autres marques et protocoles un jour.
-
-17. ~~Agenda local (page du mois, voix, rappel 1 h avant), synchronisé dans les deux sens
+    « Google »), facultatif.~~
+- **17.** ~~Agenda local (page du mois, voix, rappel 1 h avant), synchronisé dans les deux sens
     avec tous les agendas Google, facultatif.~~ Page : ~~clic dans un jour pour ajouter,
     clic sur un rendez-vous pour le voir, le modifier (fenêtre, « Plus d'options ») ou le
-    supprimer~~. Plus tard : déplacer / annuler un rendez-vous à la voix.
-
-À faire (assistant) — d'après les notes de l'utilisateur (`Projets/Nestor`, 06/12/2026) :
-18. ~~**Modifier un élément** (texte, rappel) et le **déplacer vers une autre liste** :
+    supprimer~~.
+- **18.** ~~**Modifier un élément** (texte, rappel) et le **déplacer vers une autre liste** :
     bouton ⋯ au bout de chaque élément (Enregistrer, Déplacer vers…, Supprimer).~~
-19. ~~**Confirmation qui montre ce qui sera supprimé** (« Effacer les cochés » liste les
+- **19.** ~~**Confirmation qui montre ce qui sera supprimé** (« Effacer les cochés » liste les
     éléments ; suppression d'un élément : son texte).~~
-20. ~~**Réordonner** les éléments d'une liste (▲ ▼ dans l'écran ⋯), et les listes / groupes
+- **20.** ~~**Réordonner** les éléments d'une liste (▲ ▼ dans l'écran ⋯), et les listes / groupes
     de la colonne (bouton ⇅ Ranger) ; glisser-déposer à la souris. Ordre des listes gardé
     dans `Notes\.ordre.json` (alphabétique par défaut).~~ Éléments sur deux colonnes
     indépendantes. Un élément glissé sur une autre liste de la colonne y est déplacé (à la
     fin), avec « ↩ Annuler ».
-21. ~~**Importer une liste** reçue par message (bouton 📥 Importer) : coller le texte, une
+- **21.** ~~**Importer une liste** reçue par message (bouton 📥 Importer) : coller le texte, une
     ligne = un élément ; puces, numéros, cases, « ✓ ~fait~ », préfixes des messages WhatsApp
     et format de partage de Nestor reconnus ; aperçu, nouvelle liste ou liste ouverte,
     doublons ignorés.~~
-22. (Reportée à plus tard, à la demande de l'utilisateur, le 09/12/2026.) **Dictée sans clic** : une note dictée dans le champ est ajoutée seule après un silence
-    (quelques secondes, réglable), avec un décompte visible pour annuler ou continuer.
-23. ~~**Agenda : bandes** pour les rendez-vous « toute la journée » et de 24 h ou plus, qui
+- **23.** ~~**Agenda : bandes** pour les rendez-vous « toute la journée » et de 24 h ou plus, qui
     traversent les cases de la semaine (comme Google Agenda) ; rendez-vous à l'heure avec
     pastille de couleur, jours passés grisés.~~
-24. ~~Tri **par date** ou **par priorité** (⇅ Trier : Terminés en bas / Date / Priorité ; un 2e clic inverse le tri) ;
+- **24.** ~~Tri **par date** ou **par priorité** (⇅ Trier : Terminés en bas / Date / Priorité ; un 2e clic inverse le tri) ;
     priorité ⏫ haute / normale / 🔽 basse dans l'écran ⋯ (notation du module Tasks
     d'Obsidian, gardée hors de Google).~~
-25. (Reportée à plus tard, à la demande de l'utilisateur, le 09/12/2026.) **Mot-clé au choix** (Nestor, Edgar, « OK Nabou »…) : un réglage commun à Vocea et Nestor
-    (un mot inconnu de Vosk passe par la vérification de Whisper).
-26. **Commandes Vocea fournies par Nestor** : Nestor publie ses commandes, Vocea les montre
-    « venant de Nestor » et alerte avant toute modification (travail aussi dans Vocea).
-27. **Google Keep** : synchroniser les listes, si possible. L'API officielle de Keep semble
-    réservée aux comptes Google Workspace (entreprise, école), pas aux comptes Gmail
-    personnels : à vérifier avant de commencer. Sinon : Google Tasks (étape 16) pour les
-    listes de tâches.
-
-Ajouté d'après les notes `Projets/Nestor` (09/12/2026), par ordre de priorité :
-28. ~~**Supprimer une liste**~~ (✎ Renommer / déplacer → 🗑 Supprimer la liste) : la
+- **28.** ~~**Supprimer une liste**~~ (✎ Renommer / déplacer → 🗑 Supprimer la liste) : la
     confirmation montre ce qu'elle contient ; le fichier va dans `Documents\Nestor\Corbeille` ;
     une liste reliée à Google y est aussi supprimée (la liste principale est refusée).
-29. ~~**Agendas : affichage et couleurs**~~ (📅 Agendas) : montrer / cacher chaque agenda et
+- **29.** ~~**Agendas : affichage et couleurs**~~ (📅 Agendas) : montrer / cacher chaque agenda et
     les tâches ; un agenda caché est aussi ignoré à la voix et par les rappels. Couleur de
     chaque agenda (envoyée à Google) et d'un rendez-vous (« Plus d'options », les 11 couleurs
     de Google, par défaut celle de l'agenda ; ligne `Couleur : Tomate` dans le fichier).
     Couleur des tâches dans l'agenda : rouge vif par défaut, ou l'une des 11 (gardée dans
     Nestor seulement : Google Tasks n'a pas de couleur).
-30. ~~**Déplacer un rendez-vous par glisser-déposer**~~ (Prunel) dans la page du mois : un
+- **30.** ~~**Déplacer un rendez-vous par glisser-déposer**~~ (Prunel) dans la page du mois : un
     rendez-vous (ou une bande) relâché sur un autre jour y est décalé, mêmes heures et même
     durée ; « ↩ Annuler » le remet. Une tâche glissée change de jour de rappel (même heure).
     Pas les agendas en lecture seule.
-31. ~~**Rendez-vous répétés**~~ : en créer (« Plus d'options » → 🔁 Répétition), et à la
+- **31.** ~~**Rendez-vous répétés**~~ : en créer (« Plus d'options » → 🔁 Répétition), et à la
     modification ou à la suppression choisir « seulement celui-ci », « celui-ci et les
     suivants » ou « tous » (aussi en glissant un jour : la série du mardi glissée d'un jour
     devient celle du mercredi). Après une modification, un déplacement ou une suppression,
     « ↩ Annuler » remet l'agenda comme avant (s'il n'a pas changé depuis). Les séries de
     Google arrivent entières (les anciennes copies d'occurrences sont remplacées).
-32. ~~**Sous-tâches**~~ : dans l'écran ⋯ d'une tâche, à droite, la liste de ses sous-tâches (cocher,
+- **32.** ~~**Sous-tâches**~~ : dans l'écran ⋯ d'une tâche, à droite, la liste de ses sous-tâches (cocher,
     ouvrir), « ➕ Ajouter », « → Sous-tâche
     de … » (celle au-dessus) et « ← Redevenir une tâche ». Elles sont décalées sous leur tâche,
     qui montre une jauge (1/3). Un seul niveau, comme Google Tasks (synchronisées dans les deux
     sens). Une tâche cochée coche ses sous-tâches ; elle se range, se trie, se déplace et se
     supprime avec elles. Dans le fichier : `  - [ ] …` sous la tâche.
-33. **Pièce jointe** à une note : un fichier copié dans `Documents\Nestor`, ouvert d'un clic,
-    retiré si besoin.
+- ~~**Icône** de Nestor (style kopol) et **installateur** `Nestor-<version>-setup.exe`
+  (0.1.0 le 14/12/2026, 0.1.1 le 15/12/2026), téléchargeable depuis kopol.xyz.~~
+- ~~Étape 36 (**grand écran sans défiler**, « les 5 cartes de logiciels ») : la remarque
+  concernait le site kopol.xyz, où elle est faite.~~
 
-Ajouté d'après les notes `Projets/Nestor` (14/12/2026) :
-34. **Liste créée dans le groupe « Google »** : elle devrait être créée aussi dans Google Tasks
-    et synchronisée (avec l'icône). Aujourd'hui, seules les listes venues de Google le sont.
-35. **Curseur après « Ajouter »** : après un ajout au bouton, le champ d'ajout reprend le
+### À faire (assistant), dans l'ordre proposé
+
+Des plus petites aux plus grandes ; l'ordre reste à confirmer par l'utilisateur.
+
+- **35.** **Curseur après « Ajouter »** : après un ajout au bouton, le champ d'ajout reprend le
     focus, prêt pour la saisie suivante.
-36. **Grand écran sans défiler** : sur un PC à grand écran, tout doit tenir sans faire défiler,
-    au lieu d'une mise en page de téléphone (exemple donné : « les 5 cartes de logiciels »).
-    À préciser avec l'utilisateur : quelles pages.
-37. **Glisser une tâche sur une autre** pour en faire une sous-tâche (et l'en sortir).
-38. **Contacts** synchronisés avec Google Contacts (nouvelle autorisation Google), et un
-    rendez-vous relié à un contact.
-39. **Dates dictées** : « 0 4 0 4 1973 » devrait s'écrire 04/04/1973. Sans doute côté Vocea
+- **34.** **Liste créée dans le groupe « Google »** : elle devrait être créée aussi dans Google Tasks
+    et synchronisée (avec l'icône). Aujourd'hui, seules les listes venues de Google le sont. C'est
+    aussi l'« envoyer une liste de Nestor vers Google » laissé pour plus tard à l'étape 16.
+- **37.** **Glisser une tâche sur une autre** pour en faire une sous-tâche (et l'en sortir).
+- **33.** **Pièce jointe** à une note : un fichier copié dans `Documents\Nestor`, ouvert d'un clic,
+    retiré si besoin.
+- **39.** **Dates dictées** : « 0 4 0 4 1973 » devrait s'écrire 04/04/1973. Sans doute côté Vocea
     (dictée libre) : à vérifier avant tout.
+- **38.** **Contacts** synchronisés avec Google Contacts (nouvelle autorisation Google), et un
+    rendez-vous relié à un contact.
+- **26.** **Commandes Vocea fournies par Nestor** : Nestor publie ses commandes, Vocea les montre
+    « venant de Nestor » et alerte avant toute modification (travail aussi dans Vocea).
+    Commencée puis mise en pause : plan dans `docs/DECISIONS.md`.
 
-À faire (domotique) :
-9. **Mode musique des ampoules** (couleur et intensité qui suivent la musique). Les ampoules
+À vérifier sur le vrai Google (voir `docs/DECISIONS.md`) : envoi d'une série, d'une série
+coupée ou d'exceptions ; synchro des sous-tâches ; « ↩ Annuler » d'un changement déjà envoyé ;
+nouveau nom d'une liste renommée.
+
+### Reportées par l'utilisateur (09/12/2026)
+
+- **22.** **Dictée sans clic** : une note dictée dans le champ est ajoutée seule après un silence
+    (quelques secondes, réglable), avec un décompte visible pour annuler ou continuer.
+- **25.** **Mot-clé au choix** (Nestor, Edgar, « OK Nabou »…) : un réglage commun à Vocea et Nestor
+    (un mot inconnu de Vosk passe par la vérification de Whisper).
+
+### Plus tard
+
+- Déplacer ou annuler un rendez-vous à la voix.
+- Réponse de Nestor dite à voix haute, avec la synthèse vocale de Vocea.
+- Un renommage de liste fait dans Google repris par Nestor.
+- Dicter une note libre avec Vocea (il faudrait une partie « texte libre » dans ses commandes).
+- **Google Keep** : synchroniser les listes, si possible. L'API officielle de Keep semble
+  réservée aux comptes Google Workspace (entreprise, école), pas aux comptes Gmail
+  personnels : à vérifier avant de commencer. Piste retenue : un import ponctuel depuis
+  Google Takeout.
+
+### À faire (domotique)
+
+- **9.** **Mode musique des ampoules** (couleur et intensité qui suivent la musique). Les ampoules
    n'ont pas de micro : c'est l'application qui écoute et leur envoie les couleurs. Nestor le
    ferait à partir du son joué par l'ordinateur (capture « loopback » de Windows) ; il faut
    une bibliothèque de capture audio (nouvelle dépendance, à décider).
-10. Caméra de la K1. Automatismes (couper la prise 3D quand l'impression est finie et la buse
+- **10.** Caméra de la K1. Automatismes (couper la prise 3D quand l'impression est finie et la buse
     refroidie). Sonnette lumineuse.
-11. Ender-3 V3 (boîtier Creality Wi-Fi) : trouver ce que le boîtier permet en local.
+- **11.** Ender-3 V3 (boîtier Creality Wi-Fi) : trouver ce que le boîtier permet en local.
 
 ## Licence
 
