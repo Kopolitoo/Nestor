@@ -75,10 +75,15 @@ PRIORITES = {"haute": "⏫", "basse": "🔽"}
 _RANG_PRIORITE = {"haute": 0, "": 1, "basse": 2}
 _PRIORITE = re.compile(r"\s*(⏫|🔺|🔼|🔽|⏬)\ufe0f?\s*$")
 _LUES = {"⏫": "haute", "🔺": "haute", "🔼": "haute", "🔽": "basse", "⏬": "basse"}
+# Pièce jointe : « 📎 [[devis.pdf]] » (comme un lien d'Obsidian) ; le fichier est dans
+# Documents\Nestor\Pièces jointes. Reste dans Nestor : n'est pas envoyée à Google.
+_PIECE = re.compile(r"\s*📎\s*\[\[([^\[\]\n/\\]+)\]\]\s*$")
+DOSSIER_PIECES = "Pièces jointes"
 
 
 def _separer(premiere: str) -> tuple[str, datetime | None, str | None, str]:
-    """Première ligne -> (texte, rappel, identifiant Google, priorité)."""
+    """Première ligne -> (texte, rappel, identifiant Google, priorité) ; les pièces jointes
+    restent au bout du texte (voir _separer_pieces)."""
     gid = None
     m = _ID_GOOGLE.search(premiere)
     if m:
@@ -91,8 +96,19 @@ def _separer(premiere: str) -> tuple[str, datetime | None, str | None, str]:
     return texte, rappel, gid, priorite
 
 
+def _separer_pieces(texte: str) -> tuple[str, tuple[str, ...]]:
+    """« Devis 📎 [[devis.pdf]] » -> (« Devis », (« devis.pdf »,))."""
+    pieces = []
+    while (m := _PIECE.search(texte)) and texte[:m.start()].strip():
+        pieces.insert(0, m.group(1).strip())
+        texte = texte[:m.start()].rstrip()
+    return texte, tuple(pieces)
+
+
 def _premiere_ligne(texte: str, rappel: datetime | None, gid: str | None,
-                    priorite: str = "") -> str:
+                    priorite: str = "", pieces: tuple[str, ...] = ()) -> str:
+    for nom in pieces:
+        texte += f" 📎 [[{nom}]]"
     if priorite in PRIORITES:
         texte += f" {PRIORITES[priorite]}"
     if rappel is not None:
@@ -209,6 +225,7 @@ class Element:
     parent: int | None = None   # sous-tâche : ligne de sa tâche
     bout: int = -1              # dernière ligne de l'élément ET de ses sous-tâches
     sous: tuple[int, int] = (0, 0)  # tâche : (sous-tâches faites, sous-tâches)
+    pieces: tuple[str, ...] = ()    # noms des pièces jointes (dossier « Pièces jointes »)
 
     def en_dict(self) -> dict:
         d = {"ligne": self.ligne, "texte": self.texte, "fait": self.fait}
@@ -220,6 +237,8 @@ class Element:
             d["parent"] = self.parent
         if self.sous[1]:
             d["sous"] = list(self.sous)
+        if self.pieces:
+            d["pieces"] = list(self.pieces)
         return d
 
 
@@ -296,6 +315,7 @@ class Carnet:
                 i += 1
                 continue
             premiere, rappel, gid, priorite = _separer(m.group(3).strip())
+            premiere, pieces = _separer_pieces(premiere)
             morceaux = [premiere]
             j = i + 1
             while j < len(lignes) and not _ELEMENT.match(lignes[j]):
@@ -305,7 +325,7 @@ class Carnet:
                 morceaux.append(suite.group(1).strip())
                 j += 1
             elements.append(Element(i, "\n".join(morceaux), m.group(2) != " ", j - 1, rappel,
-                                    gid, priorite, m.group(1)))
+                                    gid, priorite, m.group(1), pieces=pieces))
             i = j
         # Sous-tâches : décalées sous une tâche (un seul niveau, comme Google Tasks).
         tache = None
@@ -326,15 +346,15 @@ class Carnet:
         return [x for x in elements if x.parent == e.parent]
 
     def _bloc_de(self, e: Element, retrait: str, gid: str | None = None) -> list[str]:
-        return self._bloc(e.texte, e.fait, retrait, e.rappel, gid, e.priorite)
+        return self._bloc(e.texte, e.fait, retrait, e.rappel, gid, e.priorite, e.pieces)
 
     @staticmethod
     def _bloc(texte: str, fait: bool, retrait: str = "",
               rappel: datetime | None = None, gid: str | None = None,
-              priorite: str = "") -> list[str]:
+              priorite: str = "", pieces: tuple[str, ...] = ()) -> list[str]:
         """Les lignes du fichier pour une note (la suite décalée de deux espaces)."""
         premiere, *suite = texte.split("\n")
-        premiere = _premiere_ligne(premiere, rappel, gid, priorite)
+        premiere = _premiere_ligne(premiere, rappel, gid, priorite, pieces)
         return ([f"{retrait}- [{'x' if fait else ' '}] {premiere}"]
                 + [f"{retrait}  {l}" for l in suite])
 
@@ -615,10 +635,11 @@ class Carnet:
                 if e.gid and e.gid in modifs:
                     m = modifs[e.gid]
                     bloc = [] if m is None else self._bloc(
-                        m["texte"], m["fait"], retrait, m.get("rappel"), e.gid, e.priorite)
+                        m["texte"], m["fait"], retrait, m.get("rappel"), e.gid, e.priorite,
+                        e.pieces)
                 elif e.ligne in nouveaux_gid:
                     bloc = self._bloc(e.texte, e.fait, retrait, e.rappel, nouveaux_gid[e.ligne],
-                                      e.priorite)
+                                      e.priorite, e.pieces)
                 else:
                     continue
                 lignes[e.ligne:e.fin + 1] = bloc
@@ -714,7 +735,7 @@ class Carnet:
             retrait = _ELEMENT.match(lignes[e.ligne]).group(1)
             quand = e.rappel if rappel is Carnet._GARDER else rappel
             lignes[e.ligne:e.fin + 1] = self._bloc(nouveau, e.fait, retrait, quand, e.gid,
-                                                   e.priorite)
+                                                   e.priorite, e.pieces)
             self._ecrire_lignes(f, lignes, fin)
         r = {"ligne": e.ligne, "texte": nouveau}
         if quand is not None:
@@ -835,6 +856,48 @@ class Carnet:
             self._ecrire_lignes(f, lignes, fin)
         return {"ligne": position, "texte": e.texte, "tache": nom}
 
+    def rattacher(self, chemin: str, ligne: int, texte: str, cible_ligne: int, cible_texte: str,
+                  dedans: bool) -> dict:
+        """Glisser-déposer d'un élément sur un autre (la cible) :
+        dedans=True : il devient la dernière sous-tâche de la cible (une tâche) ;
+        dedans=False : il prend la place de la cible, à son niveau (une sous-tâche posée sur
+        une tâche en sort ; une tâche posée sur une sous-tâche y entre)."""
+        with self._verrou:
+            f = self._fichier(chemin)
+            lignes, fin = self._lire_lignes(f)
+            e = self._element(lignes, int(ligne), texte)
+            t = self._element(lignes, int(cible_ligne), cible_texte)
+            if e.ligne == t.ligne:
+                raise RefusNote("Posé sur lui-même : rien à faire.")
+            elements = {x.ligne: x for x in self._elements(lignes)}
+            if dedans:
+                if t.parent is not None:
+                    raise RefusNote("Une sous-tâche ne peut pas en avoir : un seul niveau, "
+                                    "comme Google Tasks.")
+                parent = t
+            else:
+                parent = elements[t.parent] if t.parent is not None else None
+            if parent is not None and parent.ligne == e.ligne:
+                raise RefusNote("Une tâche ne peut pas aller dans ses propres sous-tâches.")
+            meme_niveau = (parent.ligne if parent is not None else None) == e.parent
+            if not meme_niveau and parent is not None and e.sous[1]:
+                raise RefusNote("Elle a déjà des sous-tâches : un seul niveau, comme Google Tasks.")
+            if meme_niveau:
+                bloc = lignes[e.ligne:e.bout + 1]       # avec ses sous-tâches, tel quel
+            else:
+                retrait = parent.retrait + "  " if parent is not None else elements[e.parent].retrait
+                bloc = self._bloc_de(e, retrait, e.gid)
+            position = parent.bout + 1 if dedans else t.ligne
+            taille = e.bout + 1 - e.ligne
+            if position > e.ligne:
+                position -= taille
+            del lignes[e.ligne:e.bout + 1]
+            lignes[position:position] = bloc
+            self._ecrire_lignes(f, lignes, fin)
+        return {"ligne": position, "texte": e.texte,
+                "tache": parent.texte.split("\n")[0] if parent is not None else "",
+                "sorti": not meme_niveau and parent is None}
+
     def placer(self, chemin: str, ligne: int, texte: str, index: int) -> dict:
         """Met un élément à la place `index` (0 = premier) parmi ceux de son niveau (les tâches,
         ou les sous-tâches de sa tâche) ; une tâche bouge avec ses sous-tâches."""
@@ -860,9 +923,93 @@ class Carnet:
             f = self._fichier(chemin)
             lignes, fin = self._lire_lignes(f)
             e = self._element(lignes, int(ligne), texte)
+            pieces = [n for x in self._elements(lignes)
+                      if e.ligne <= x.ligne <= e.bout for n in x.pieces]
             del lignes[e.ligne:e.bout + 1]          # avec ses sous-tâches
             self._ecrire_lignes(f, lignes, fin)
+            for nom in pieces:                       # leurs fichiers : à la corbeille
+                self._piece_a_la_corbeille(nom)
         return {"texte": e.texte, "sous": e.sous[1]}
+
+    # ------------------------------------------------------------ pièces jointes
+    @property
+    def dossier_pieces(self) -> Path:
+        return self.racine.parent / DOSSIER_PIECES
+
+    def chemin_piece(self, nom: str) -> Path:
+        """Le fichier d'une pièce jointe (seulement dans le dossier des pièces jointes)."""
+        nom = str(nom or "")
+        if not nom or nom != Path(nom).name or nom.startswith("."):
+            raise RefusNote("Pièce jointe inconnue.")
+        f = self.dossier_pieces / nom
+        if not f.is_file():
+            raise RefusNote(f"Le fichier « {nom} » n'est plus dans « {DOSSIER_PIECES} ».")
+        return f
+
+    def joindre(self, chemin: str, ligne: int, texte: str, nom: str, donnees: bytes) -> dict:
+        """Copie un fichier dans « Pièces jointes » (nom libre, « (2) » si déjà pris) et
+        l'attache à l'élément."""
+        propre = _INTERDITS_NOM.sub(" ", unicodedata.normalize("NFC", Path(str(nom or "")).name))
+        propre = re.sub(r"\s+", " ", propre.replace("[", "(").replace("]", ")")).strip(" .")
+        if not propre:
+            raise RefusNote("Il faut un nom de fichier.")
+        base, point, ext = propre.rpartition(".")
+        if not point or not base:
+            base, ext = propre, ""
+        with self._verrou:
+            f = self._fichier(chemin)
+            lignes, fin = self._lire_lignes(f)
+            e = self._element(lignes, int(ligne), texte)
+            self.dossier_pieces.mkdir(parents=True, exist_ok=True)
+            vers, n = self.dossier_pieces / propre, 2
+            while vers.exists():
+                vers = self.dossier_pieces / (f"{base} ({n}).{ext}" if ext else f"{base} ({n})")
+                n += 1
+            provisoire = vers.with_name(vers.name + ".copie")
+            provisoire.write_bytes(donnees)
+            os.replace(provisoire, vers)
+            retrait = _ELEMENT.match(lignes[e.ligne]).group(1)
+            lignes[e.ligne:e.fin + 1] = self._bloc(e.texte, e.fait, retrait, e.rappel, e.gid,
+                                                   e.priorite, e.pieces + (vers.name,))
+            self._ecrire_lignes(f, lignes, fin)
+        log.info("Pièce jointe ajoutée : %s", vers.name)
+        return {"ligne": e.ligne, "texte": e.texte, "nom": vers.name}
+
+    def retirer_piece(self, chemin: str, ligne: int, texte: str, nom: str) -> dict:
+        """Retire une pièce jointe de l'élément ; son fichier va dans la corbeille."""
+        with self._verrou:
+            f = self._fichier(chemin)
+            lignes, fin = self._lire_lignes(f)
+            e = self._element(lignes, int(ligne), texte)
+            if nom not in e.pieces:
+                raise RefusNote("Cette pièce jointe n'est plus là.")
+            retrait = _ELEMENT.match(lignes[e.ligne]).group(1)
+            lignes[e.ligne:e.fin + 1] = self._bloc(e.texte, e.fait, retrait, e.rappel, e.gid,
+                                                   e.priorite, tuple(n for n in e.pieces if n != nom))
+            self._ecrire_lignes(f, lignes, fin)
+            self._piece_a_la_corbeille(nom)
+        return {"ligne": e.ligne, "texte": e.texte, "nom": nom}
+
+    def _piece_a_la_corbeille(self, nom: str) -> None:
+        """Le fichier va dans Corbeille\\Pièces jointes (jamais effacé) ; s'il est encore
+        attaché ailleurs (copie à la main), il reste."""
+        try:
+            f = self.chemin_piece(nom)
+        except RefusNote:
+            return
+        for x in self.listes():
+            try:
+                if any(nom in e.pieces for e in self._elements(self._lire_lignes(self._fichier(x["chemin"]))[0])):
+                    return
+            except (RefusNote, OSError):
+                continue
+        corbeille = self.racine.parent / "Corbeille" / DOSSIER_PIECES
+        corbeille.mkdir(parents=True, exist_ok=True)
+        vers, n = corbeille / f.name, 2
+        while vers.exists():
+            vers = corbeille / f"{f.stem} ({n}){f.suffix}"
+            n += 1
+        os.replace(f, vers)
 
     def vider_faits(self, chemin: str) -> int:
         """Retire tous les éléments cochés ; renvoie leur nombre."""

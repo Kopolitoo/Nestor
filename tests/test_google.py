@@ -286,3 +286,83 @@ def test_renommer_une_liste_reliee(tmp_path, carnet, g):
         s.shutdown()
         s.server_close()
         g.autres_listes = []
+
+
+def test_liste_creee_dans_le_groupe_google(tmp_path, carnet, g):
+    """Une liste créée (ou déplacée) dans le groupe « Google » est créée dans Google Tasks,
+    avec ses éléments ; une liste supprimée dans Google n'y revient pas."""
+    taches_par_liste = {"LISTE1": {}}
+    creees = []
+
+    def creer_liste(titre):
+        gid = f"N{len(creees) + 1}"
+        creees.append((gid, titre))
+        taches_par_liste[gid] = {}
+        g.autres_listes = g.autres_listes + [{"id": gid, "title": titre}]
+        return {"id": gid, "title": titre}
+
+    def inserer(liste_id, corps):
+        t = {"id": f"t{sum(map(len, taches_par_liste.values())) + 1}", **corps}
+        taches_par_liste[liste_id][t["id"]] = t
+        return t
+
+    g.autres_listes = []
+    g.creer_liste = creer_liste
+    g.inserer = inserer
+    g.taches = lambda lid: [dict(t) for t in taches_par_liste[lid].values()]
+    (tmp_path / "google_jeton.json").write_text("{}", encoding="utf-8")
+    service = Google(carnet, dossier=tmp_path, fabrique_api=lambda: g)
+    carnet.creer_liste("Cartons", "Google")
+    carnet.ajouter("Google/Cartons", "Cuisine")
+    carnet.creer_liste("Bricolage")                    # hors du groupe : reste locale
+    assert service._listes_a_envoyer() == ["Google/Cartons"]
+    assert service.synchroniser() == {"vers_google": 1, "depuis_google": 0}
+    assert creees == [("N1", "Cartons")]
+    assert service.lien_liste("Google/Cartons") == "liee"
+    assert [t["title"] for t in taches_par_liste["N1"].values()] == ["Cuisine"]
+    service.synchroniser()
+    assert creees == [("N1", "Cartons")]                # pas deux fois
+    assert "Bricolage" not in service.etat["listes"]
+
+    # Déplacée dans le groupe : envoyée elle aussi.
+    carnet.renommer_liste("Bricolage", "Bricolage", "Google")
+    service.liste_renommee("Bricolage", "Google/Bricolage", "Bricolage")
+    service.synchroniser()
+    assert creees[-1] == ("N2", "Bricolage") and service.lien_liste("Google/Bricolage") == "liee"
+
+    # Supprimée dans Google : gardée ici, pas renvoyée, même renommée dans le groupe.
+    g.autres_listes = [l for l in g.autres_listes if l["id"] != "N1"]
+    service.synchroniser()
+    assert "Google/Cartons" not in service.etat["listes"] and len(creees) == 2
+    assert carnet.elements("Google/Cartons")
+    carnet.renommer_liste("Google/Cartons", "Vieux cartons", "Google")
+    service.liste_renommee("Google/Cartons", "Google/Vieux cartons", "Vieux cartons")
+    service.synchroniser()
+    assert len(creees) == 2 and service.etat["detachees"] == ["Google/Vieux cartons"]
+    # (l'état est gardé entre deux démarrages)
+    assert Google(carnet, dossier=tmp_path, fabrique_api=lambda: g)._listes_a_envoyer() == []
+    # Supprimée ici : elle est oubliée.
+    carnet.supprimer_liste("Google/Vieux cartons")
+    service.liste_supprimee("Google/Vieux cartons")
+    assert service.etat["detachees"] == []
+
+
+def test_creer_une_liste_par_la_page_reveille_la_synchro(tmp_path, carnet, g):
+    import http.client, json, threading
+    import faux
+    from nestor.maison import Maison
+    from nestor.serveur import creer_serveur
+    service = Google(carnet, dossier=tmp_path, fabrique_api=lambda: g)
+    s = creer_serveur(Maison(faux.CONFIG, faux.fabrique_appareil, faux.fabrique_imprimante), 0,
+                      carnet=carnet, google=service)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    try:
+        c = http.client.HTTPConnection("127.0.0.1", s.server_address[1], timeout=5)
+        c.request("POST", "/notes/creer", json.dumps({"nom": "Films", "groupe": "Google"}),
+                  {"X-Nestor": "1", "Content-Type": "application/json"})
+        assert json.loads(c.getresponse().read())["ok"]
+        assert service._reveil.is_set()
+        assert service._listes_a_envoyer() == ["Google/Films"]
+    finally:
+        s.shutdown()
+        s.server_close()

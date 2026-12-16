@@ -18,6 +18,10 @@ contenu des notes, clés des appareils).
 
 ## Décisions (06/12/2026 et après)
 
+- **Branches et versions** (16/12/2026) : on travaille sur une branche par lot de
+  corrections ou d'améliorations ; une pull request vers `main` quand le lot est fini, puis
+  une nouvelle petite version. L'étape 35 avait encore été poussée directement sur `main`
+  (790dc9c) ; le premier lot est la branche `ameliorations`.
 - **Nom** : « Maison » est devenu **Nestor** le 06/12/2026. Nestor est l'assistant ; la
   domotique n'en est qu'une partie.
 - **Mot-clé « Nestor »** devant toutes les commandes de l'assistant dans Vocea, domotique
@@ -101,11 +105,35 @@ contenu des notes, clés des appareils).
 - Renommer une liste reliée à Google garde le lien (le nouveau nom part vers Google) ; la
   principale est marquée dans `google_synchro.json`, la liste des tâches de la voix dans
   `Notes\.ordre.json`. Pas encore géré : un renommage fait dans Google.
+- **Lot du 16/12/2026** (branche `ameliorations`, version 0.1.2) : étapes 35, 34, 37 et 33,
+  plus le curseur après la création d'une liste. Rien d'essayé par l'utilisateur avant la
+  version : à essayer avec l'installateur 0.1.2.
 - 35 (16/12/2026) : après « ➕ Ajouter », le champ d'ajout reprend le focus, même si l'ajout
-  échoue ou si le champ était vide. En attente d'essai par l'utilisateur.
+  échoue ou si le champ était vide. Ajouté à la demande de l'utilisateur : après la création
+  d'une liste (➕ Nouvelle liste), le curseur est aussi dans son champ d'ajout. À essayer avec
+  la prochaine version.
+- 34 (16/12/2026) : une liste du groupe « Google » sans liste Google (créée ici ou déplacée
+  dans le groupe) est créée dans Google Tasks à la synchro suivante. Une liste dont la liste
+  Google a été supprimée dans Google est gardée ici et notée « détachée » dans
+  `google_synchro.json` : elle n'est pas renvoyée tant qu'elle reste dans le groupe. Chez
+  l'utilisateur, `Google/Cartons` (non reliée) partira vers Google à la première synchro.
+  À essayer avec la prochaine version.
+- 37 (16/12/2026) : glisser sur le « ↳ » (le « ⋯ » d'une tâche pendant le glissement) = devenir
+  sa dernière sous-tâche ; sur la ligne d'un élément d'un autre niveau = prendre sa place à ce
+  niveau (POST /notes/rattacher). Toujours un seul niveau : une tâche qui a des sous-tâches ne
+  peut pas entrer dans une autre. Pas essayé avec Prunel ni sur le vrai Google (la synchro
+  utilise le même « déplacer » que l'étape 32). À essayer avec la prochaine version.
+- 33 (16/12/2026) : pièces jointes dans un seul dossier `Documents\Nestor\Pièces jointes`
+  (noms uniques, « (2) » si déjà pris), notées `📎 [[nom]]` entre le texte et la priorité ;
+  locales seulement (Google ne les voit pas, une modification venue de Google les garde).
+  Retirer ou supprimer l'élément : fichier dans `Corbeille\Pièces jointes`, jamais effacé.
+  Un programme ou script joint (.exe, .bat, .ps1…) n'est jamais lancé par un clic. Envoi
+  en octets bruts (POST /notes/joindre, 100 Mo au plus). Pas essayé avec Prunel (bouton
+  « Joindre » = fenêtre de choix de fichier de Windows ; glisser depuis l'Explorateur).
+  À essayer avec la prochaine version.
 
 ## Non essayé sur le vrai Google (à surveiller)
 
 Envoi d'une série, d'une série coupée ou d'exceptions ; synchro des sous-tâches (création
 sous une tâche, déplacement) ; « ↩ Annuler » d'un changement déjà envoyé ; envoi du nouveau nom
-d'une liste renommée.
+d'une liste renommée ; création d'une liste dans Google (étape 34).

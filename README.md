@@ -227,7 +227,10 @@ du navigateur).
 La liste « Tâches » peut être copiée dans Google Tasks (liste principale, visible aussi dans
 Google Agenda et sur le téléphone), dans les deux sens. Chaque autre liste de Google a sa
 liste dans Nestor, dans le groupe « Google » (une liste ajoutée dans Google arrive toute seule ;
-supprimée dans Google, elle n'est plus synchronisée mais reste dans Nestor). Les notes restent la référence :
+supprimée dans Google, elle n'est plus synchronisée mais reste dans Nestor). Dans l'autre sens,
+une liste créée dans le groupe « Google » de Nestor, ou déplacée dedans, est créée aussi dans
+Google Tasks avec ses éléments (ainsi, pour envoyer une liste de Nestor vers Google, il suffit de
+la déplacer dans ce groupe). Les notes restent la référence :
 sans Internet, ou une fois déconnecté, tout continue de marcher.
 
 1. Dans console.cloud.google.com : un projet, l'API **Google Tasks** activée, l'écran de
@@ -386,24 +389,33 @@ Point du 16/12/2026, d'après la liste `Projets/Nestor` des notes de l'utilisate
     sens). Une tâche cochée coche ses sous-tâches ; elle se range, se trie, se déplace et se
     supprime avec elles. Dans le fichier : `  - [ ] …` sous la tâche.
 - ~~**Icône** de Nestor (style kopol) et **installateur** `Nestor-<version>-setup.exe`
-  (0.1.0 le 14/12/2026, 0.1.1 le 15/12/2026), téléchargeable depuis kopol.xyz.~~
+  (0.1.0 le 14/12/2026, 0.1.1 le 15/12/2026, 0.1.2 : étapes 33, 34, 35 et 37), téléchargeable depuis kopol.xyz.~~
 - **39.** ~~**Dates dictées** : « 0 4 0 4 1973 » s'écrit 04/04/1973.~~ Corrigé dans Vocea
   (16/12/2026).
 - ~~Étape 36 (**grand écran sans défiler**, « les 5 cartes de logiciels ») : la remarque
   concernait le site kopol.xyz, où elle est faite.~~
 - **35.** ~~**Curseur après « Ajouter »** : après un ajout au bouton, le champ d'ajout (une ligne
-    ou note longue) reprend le focus, prêt pour la saisie suivante (16/12/2026).~~
+    ou note longue) reprend le focus, prêt pour la saisie suivante ; de même juste après la
+    création d'une liste (16/12/2026).~~
+- **34.** ~~**Liste créée dans le groupe « Google »** : créée aussi dans Google Tasks et
+    synchronisée, avec l'icône ; de même pour une liste déplacée dans ce groupe (c'est
+    l'« envoyer une liste de Nestor vers Google » de l'étape 16). Une liste supprimée dans
+    Google reste dans Nestor et n'y est pas renvoyée (16/12/2026).~~
+- **37.** ~~**Glisser une tâche sur une autre** : pendant qu'on glisse un élément, le « ⋯ » de
+    chaque tâche devient « ↳ » ; y déposer l'élément en fait une sous-tâche. Posé sur la ligne
+    d'un élément d'un autre niveau, il prend sa place à ce niveau : une sous-tâche posée sur
+    une tâche en sort (16/12/2026).~~
+- **33.** ~~**Pièces jointes** : dans l'écran ⋯, « 📎 Joindre un fichier… » (ou glisser un fichier
+    depuis l'Explorateur sur l'élément ou sur l'écran ⋯). Le fichier est copié dans
+    `Documents\Nestor\Pièces jointes` (100 Mo au plus) et noté `📎 [[nom]]` dans la note, comme un
+    lien d'Obsidian ; il reste dans Nestor (pas envoyé à Google). Un clic sur 📎 l'ouvre avec son
+    logiciel habituel (un programme n'est pas lancé : son dossier s'ouvre). ✖ le retire : le
+    fichier va dans `Corbeille\Pièces jointes`, comme ceux d'un élément supprimé (16/12/2026).~~
 
 ### À faire (assistant), dans l'ordre proposé
 
 Des plus petites aux plus grandes ; l'ordre reste à confirmer par l'utilisateur.
 
-- **34.** **Liste créée dans le groupe « Google »** : elle devrait être créée aussi dans Google Tasks
-    et synchronisée (avec l'icône). Aujourd'hui, seules les listes venues de Google le sont. C'est
-    aussi l'« envoyer une liste de Nestor vers Google » laissé pour plus tard à l'étape 16.
-- **37.** **Glisser une tâche sur une autre** pour en faire une sous-tâche (et l'en sortir).
-- **33.** **Pièce jointe** à une note : un fichier copié dans `Documents\Nestor`, ouvert d'un clic,
-    retiré si besoin.
 - **38.** **Contacts** synchronisés avec Google Contacts (nouvelle autorisation Google), et un
     rendez-vous relié à un contact.
 - **26.** **Commandes Vocea fournies par Nestor** : Nestor publie ses commandes, Vocea les montre
