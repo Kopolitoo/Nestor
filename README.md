@@ -386,6 +386,8 @@ Point du 16/12/2026, d'après la liste `Projets/Nestor` des notes de l'utilisate
     supprime avec elles. Dans le fichier : `  - [ ] …` sous la tâche.
 - ~~**Icône** de Nestor (style kopol) et **installateur** `Nestor-<version>-setup.exe`
   (0.1.0 le 14/12/2026, 0.1.1 le 15/12/2026), téléchargeable depuis kopol.xyz.~~
+- **39.** ~~**Dates dictées** : « 0 4 0 4 1973 » s'écrit 04/04/1973.~~ Corrigé dans Vocea
+  (16/12/2026).
 - ~~Étape 36 (**grand écran sans défiler**, « les 5 cartes de logiciels ») : la remarque
   concernait le site kopol.xyz, où elle est faite.~~
 
@@ -401,8 +403,6 @@ Des plus petites aux plus grandes ; l'ordre reste à confirmer par l'utilisateur
 - **37.** **Glisser une tâche sur une autre** pour en faire une sous-tâche (et l'en sortir).
 - **33.** **Pièce jointe** à une note : un fichier copié dans `Documents\Nestor`, ouvert d'un clic,
     retiré si besoin.
-- **39.** **Dates dictées** : « 0 4 0 4 1973 » devrait s'écrire 04/04/1973. Sans doute côté Vocea
-    (dictée libre) : à vérifier avant tout.
 - **38.** **Contacts** synchronisés avec Google Contacts (nouvelle autorisation Google), et un
     rendez-vous relié à un contact.
 - **26.** **Commandes Vocea fournies par Nestor** : Nestor publie ses commandes, Vocea les montre
