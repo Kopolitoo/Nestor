@@ -34,3 +34,10 @@ route : `README.md`. Décisions, préférences, état et travaux en cours : `doc
   `main` une fois les tests passés ; tenir à jour la feuille de route du README et
   `docs/DECISIONS.md`.
 - L'interface WebSocket de la K1 (port 9999) n'est pas documentée : on ne fait que lire.
+- **Publier une version** (mise à jour, release) : numéro dans `nestor/__init__.py`, workflow
+  *Installateur* sur GitHub, relire puis publier la release (README).
+  **Ensuite, une fois le setup publié, mettre à jour le site kopol.xyz** (`D:\TRAVAIL\KOPOL.XYZ`,
+  suivre son `CLAUDE.md`) : pages `nestor/index.html` et `en/nestor/index.html`, liens
+  `…/releases/download/vX.Y.Z/Nestor-X.Y.Z-setup.exe`, nom du fichier, « Version … », et textes ou
+  captures si des fonctions ont changé. Vérifier que le lien du setup répond avant de fusionner
+  la pull request du site : la fusion le met en ligne chez OVH.
