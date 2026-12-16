@@ -107,7 +107,8 @@ contenu des notes, clés des appareils).
   `Notes\.ordre.json`. Pas encore géré : un renommage fait dans Google.
 - **Lot du 16/12/2026** (branche `ameliorations`, version 0.1.2) : étapes 35, 34, 37 et 33,
   plus le curseur après la création d'une liste. Rien d'essayé par l'utilisateur avant la
-  version : à essayer avec l'installateur 0.1.2.
+  version : à essayer avec l'installateur 0.1.2. Version 0.1.3 (branche `corrections`) : la
+  pièce jointe ouverte passe devant le navigateur.
 - 35 (16/12/2026) : après « ➕ Ajouter », le champ d'ajout reprend le focus, même si l'ajout
   échoue ou si le champ était vide. Ajouté à la demande de l'utilisateur : après la création
   d'une liste (➕ Nouvelle liste), le curseur est aussi dans son champ d'ajout. À essayer avec

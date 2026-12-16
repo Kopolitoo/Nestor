@@ -389,7 +389,7 @@ Point du 16/12/2026, d'après la liste `Projets/Nestor` des notes de l'utilisate
     sens). Une tâche cochée coche ses sous-tâches ; elle se range, se trie, se déplace et se
     supprime avec elles. Dans le fichier : `  - [ ] …` sous la tâche.
 - ~~**Icône** de Nestor (style kopol) et **installateur** `Nestor-<version>-setup.exe`
-  (0.1.0 le 14/12/2026, 0.1.1 le 15/12/2026, 0.1.2 : étapes 33, 34, 35 et 37), téléchargeable depuis kopol.xyz.~~
+  (0.1.0 le 14/12/2026, 0.1.1 le 15/12/2026, 0.1.2 : étapes 33, 34, 35 et 37, 0.1.3 : pièce jointe ouverte devant le navigateur), téléchargeable depuis kopol.xyz.~~
 - **39.** ~~**Dates dictées** : « 0 4 0 4 1973 » s'écrit 04/04/1973.~~ Corrigé dans Vocea
   (16/12/2026).
 - ~~Étape 36 (**grand écran sans défiler**, « les 5 cartes de logiciels ») : la remarque
