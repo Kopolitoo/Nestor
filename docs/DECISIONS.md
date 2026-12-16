@@ -81,6 +81,13 @@ contenu des notes, clés des appareils).
 - La page web n'a pas le délai doublé des boutons d'action qu'avait la page native de
   Prunel : à surveiller.
 
+- **Point du 16/12/2026** : la feuille de route du README est rangée en « Fait », « À faire »
+  (ordre approuvé : 35, 34, 37, 33, 38, 26), « Reportées », « Plus tard » et domotique.
+  Toutes les remarques cochées de la liste `Projets/Nestor` sont faites ; les non cochées
+  correspondent aux étapes 22, 25, 26, 33, 34, 35, 37, 38 et 39. L'étape 36 (grand écran sans
+  défiler) visait le site kopol.xyz et y est faite. Keep (27) passe en « Plus tard ».
+  L'étape 39 (dates dictées) a été corrigée dans Vocea le 16/12/2026.
+
 ## Faits notables par étape (récent)
 
 - 28 : une liste supprimée va dans `Documents\Nestor\Corbeille` ; la liste principale de
