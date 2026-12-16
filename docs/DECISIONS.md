@@ -130,7 +130,10 @@ contenu des notes, clés des appareils).
   Un programme ou script joint (.exe, .bat, .ps1…) n'est jamais lancé par un clic. Envoi
   en octets bruts (POST /notes/joindre, 100 Mo au plus). Pas essayé avec Prunel (bouton
   « Joindre » = fenêtre de choix de fichier de Windows ; glisser depuis l'Explorateur).
-  À essayer avec la prochaine version.
+  Correction (16/12/2026, branche `corrections`) : en 0.1.2, le fichier s'ouvrait derrière le
+  navigateur (Nestor tourne en fond, Windows lui interdit le premier plan) : l'utilisateur
+  croyait que rien ne se passait. `nestor/fenetres.py` cherche ensuite la fenêtre dont le
+  titre contient le nom du fichier et la met devant (essayé chez l'utilisateur : OK).
 
 ## Non essayé sur le vrai Google (à surveiller)
 

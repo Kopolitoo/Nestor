@@ -410,7 +410,8 @@ Point du 16/12/2026, d'après la liste `Projets/Nestor` des notes de l'utilisate
     `Documents\Nestor\Pièces jointes` (100 Mo au plus) et noté `📎 [[nom]]` dans la note, comme un
     lien d'Obsidian ; il reste dans Nestor (pas envoyé à Google). Un clic sur 📎 l'ouvre avec son
     logiciel habituel (un programme n'est pas lancé : son dossier s'ouvre). ✖ le retire : le
-    fichier va dans `Corbeille\Pièces jointes`, comme ceux d'un élément supprimé (16/12/2026).~~
+    fichier va dans `Corbeille\Pièces jointes`, comme ceux d'un élément supprimé (16/12/2026).
+    Corrigé après la 0.1.2 : le fichier ouvert passe devant le navigateur.~~
 
 ### À faire (assistant), dans l'ordre proposé
 
