@@ -62,6 +62,12 @@
   #barre-colonne { display: flex; justify-content: flex-end; margin-bottom: -.4rem; }
   #barre-colonne button { min-height: 1.9rem; padding: 0 .6rem; font-size: .85rem; }
   .cible { outline: 3px dashed var(--accent); outline-offset: 1px; }
+  /* Pendant qu'on glisse un élément, le « ⋯ » d'une tâche devient « ↳ » : y déposer
+     l'élément en fait une sous-tâche. */
+  .plus-el .dedans { display: none; }
+  body.glisse-element .plus-el.recoit .trois { display: none; }
+  body.glisse-element .plus-el.recoit .dedans { display: inline; }
+  body.glisse-element .plus-el.recoit { border-style: dashed; color: var(--accent); }
   .place { color: var(--text-secondary); align-self: center; }
   .listes button { justify-content: space-between; width: 100%; min-height: 2.3rem; }
   .listes .compte { font-size: .85rem; color: var(--text-secondary); }
@@ -499,24 +505,27 @@ function fleche(texte, etiquette, clic) {
 
 function glisser(ev, quoi) {
   etat.glisse = quoi;
+  document.body.classList.toggle("glisse-element", quoi.type === "element");
   ev.dataTransfer.effectAllowed = "move";
   ev.dataTransfer.setData("text/plain", "");
 }
 
 function cibler(zone, accepte, poser) {
   zone.addEventListener("dragover", (ev) => {
-    if (etat.glisse && accepte(etat.glisse)) { ev.preventDefault(); zone.classList.add("cible"); }
+    // (accepté : la zone qui l'entoure, s'il y en a une, ne le reçoit pas aussi)
+    if (etat.glisse && accepte(etat.glisse)) { ev.preventDefault(); ev.stopPropagation(); zone.classList.add("cible"); }
   });
   zone.addEventListener("dragleave", () => zone.classList.remove("cible"));
   zone.addEventListener("drop", (ev) => {
     zone.classList.remove("cible");
     const g = etat.glisse;
     etat.glisse = null;
-    if (g && accepte(g)) { ev.preventDefault(); poser(g); }
+    if (g && accepte(g)) { ev.preventDefault(); ev.stopPropagation(); poser(g); }
   });
 }
 document.addEventListener("dragend", () => {
   etat.glisse = null;
+  document.body.classList.remove("glisse-element");
   for (const z of document.querySelectorAll(".cible")) z.classList.remove("cible");
 });
 
@@ -618,7 +627,8 @@ function dessinerListe() {
     }
     if (e.rappel) b.append(etiquetteRappel(e));
     b.addEventListener("click", () => cocher(e));
-    const plus = el("button", "plus-el", "⋯");
+    const plus = el("button", e.parent === undefined ? "plus-el recoit" : "plus-el");
+    plus.append(el("span", "trois", "⋯"), el("span", "dedans", "↳"));
     plus.setAttribute("aria-label", "Modifier, déplacer ou supprimer");
     plus.title = "Modifier, déplacer ou supprimer";
     plus.addEventListener("click", () => ouvrirElement(e));
@@ -628,8 +638,19 @@ function dessinerListe() {
     const index = freres(e).indexOf(e);
     b.draggable = true;
     b.addEventListener("dragstart", (ev) => glisser(ev, { type: "element", element: e, chemin: l.chemin }));
-    cibler(rangee, (g) => g.type === "element" && g.element !== e && g.element.parent === e.parent,
-           (g) => placer(g.element, index));
+    // Posé sur un élément d'un autre niveau : il prend sa place à ce niveau (une sous-tâche
+    // posée sur une tâche en sort) ; posé sur le « ↳ » d'une tâche : il devient sa sous-tâche.
+    cibler(rangee, (g) => g.type === "element" && g.element !== e && g.chemin === l.chemin
+                          && (g.element.parent === e.parent
+                              || (g.element.ligne !== e.parent
+                                  && !(e.parent !== undefined && g.element.sous))),
+           (g) => g.element.parent === e.parent ? placer(g.element, index)
+                                                : rattacher(g.element, e, false));
+    if (e.parent === undefined) {
+      cibler(plus, (g) => g.type === "element" && g.element !== e && g.chemin === l.chemin
+                          && g.element.parent !== e.ligne && !g.element.sous,
+             (g) => rattacher(g.element, e, true));
+    }
     colonnes[colonne].append(rangee);
   }
 }
@@ -980,6 +1001,12 @@ async function ajouterSousTache() {
   if (r.ok) rafraichirSousTaches();
   $("el-sous").focus();
 }
+async function rattacher(x, cible, dedans) {
+  const r = await action("/notes/rattacher", { chemin: etat.liste.chemin, ligne: x.ligne, texte: x.texte,
+                                               cible_ligne: cible.ligne, cible_texte: cible.texte, dedans });
+  if (r.ok) { etat.signature = ""; relever(); }
+}
+
 async function imbriquer(sous) {
   const x = etat.element;
   const r = await action("/notes/imbriquer", { chemin: x.chemin, ligne: x.ligne, texte: x.texte, sous });

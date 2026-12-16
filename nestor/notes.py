@@ -835,6 +835,48 @@ class Carnet:
             self._ecrire_lignes(f, lignes, fin)
         return {"ligne": position, "texte": e.texte, "tache": nom}
 
+    def rattacher(self, chemin: str, ligne: int, texte: str, cible_ligne: int, cible_texte: str,
+                  dedans: bool) -> dict:
+        """Glisser-déposer d'un élément sur un autre (la cible) :
+        dedans=True : il devient la dernière sous-tâche de la cible (une tâche) ;
+        dedans=False : il prend la place de la cible, à son niveau (une sous-tâche posée sur
+        une tâche en sort ; une tâche posée sur une sous-tâche y entre)."""
+        with self._verrou:
+            f = self._fichier(chemin)
+            lignes, fin = self._lire_lignes(f)
+            e = self._element(lignes, int(ligne), texte)
+            t = self._element(lignes, int(cible_ligne), cible_texte)
+            if e.ligne == t.ligne:
+                raise RefusNote("Posé sur lui-même : rien à faire.")
+            elements = {x.ligne: x for x in self._elements(lignes)}
+            if dedans:
+                if t.parent is not None:
+                    raise RefusNote("Une sous-tâche ne peut pas en avoir : un seul niveau, "
+                                    "comme Google Tasks.")
+                parent = t
+            else:
+                parent = elements[t.parent] if t.parent is not None else None
+            if parent is not None and parent.ligne == e.ligne:
+                raise RefusNote("Une tâche ne peut pas aller dans ses propres sous-tâches.")
+            meme_niveau = (parent.ligne if parent is not None else None) == e.parent
+            if not meme_niveau and parent is not None and e.sous[1]:
+                raise RefusNote("Elle a déjà des sous-tâches : un seul niveau, comme Google Tasks.")
+            if meme_niveau:
+                bloc = lignes[e.ligne:e.bout + 1]       # avec ses sous-tâches, tel quel
+            else:
+                retrait = parent.retrait + "  " if parent is not None else elements[e.parent].retrait
+                bloc = self._bloc_de(e, retrait, e.gid)
+            position = parent.bout + 1 if dedans else t.ligne
+            taille = e.bout + 1 - e.ligne
+            if position > e.ligne:
+                position -= taille
+            del lignes[e.ligne:e.bout + 1]
+            lignes[position:position] = bloc
+            self._ecrire_lignes(f, lignes, fin)
+        return {"ligne": position, "texte": e.texte,
+                "tache": parent.texte.split("\n")[0] if parent is not None else "",
+                "sorti": not meme_niveau and parent is None}
+
     def placer(self, chemin: str, ligne: int, texte: str, index: int) -> dict:
         """Met un élément à la place `index` (0 = premier) parmi ceux de son niveau (les tâches,
         ou les sous-tâches de sa tâche) ; une tâche bouge avec ses sous-tâches."""

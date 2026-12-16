@@ -48,6 +48,8 @@ Adresses (réponses en JSON) :
        /notes/importer {texte, chemin | nouvelle: {nom, groupe}, apercu, sans_doublons},
        /notes/ordre-groupes {groupes}, /notes/vider {chemin} (retire les cochés),
        /notes/creer {nom, groupe}, /notes/trier {chemin, ordre: "faits_en_bas"},
+       /notes/rattacher {chemin, ligne, texte, cible_ligne, cible_texte, dedans}
+         (glisser-déposer : sous-tâche de la cible, ou à sa place et à son niveau),
        /notes/renommer {chemin, nom, groupe} (renommer et/ou changer de groupe),
        /notes/renommer-groupe {groupe, nom}
   GET  /notes/partage?chemin=<chemin>&faits=1 -> le texte à partager (faits=1 : avec les cochés)
@@ -345,6 +347,13 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                     r = carnet.imbriquer(chemin, int(corps.get("ligne")), corps.get("texte"), sous)
                     return self._json(200, {"ok": True, "reponse": f"Sous-tâche de « {r['tache']} »."
                                             if sous else "Redevenue une tâche.", **r})
+                if p == ["notes", "rattacher"]:
+                    r = carnet.rattacher(chemin, int(corps.get("ligne")), corps.get("texte"),
+                                         int(corps.get("cible_ligne")), corps.get("cible_texte"),
+                                         corps.get("dedans") is True)
+                    dit = (f"Sous-tâche de « {r['tache']} »." if r["tache"]
+                           else "Redevenue une tâche." if r["sorti"] else "")
+                    return self._json(200, {"ok": True, "reponse": dit, **r})
                 if p == ["notes", "priorite"]:
                     r = carnet.definir_priorite(chemin, int(corps.get("ligne")), corps.get("texte"),
                                                 str(corps.get("priorite") or ""))

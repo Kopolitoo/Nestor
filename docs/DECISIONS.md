@@ -115,6 +115,11 @@ contenu des notes, clés des appareils).
   `google_synchro.json` : elle n'est pas renvoyée tant qu'elle reste dans le groupe. Chez
   l'utilisateur, `Google/Cartons` (non reliée) partira vers Google à la première synchro.
   À essayer avec la prochaine version.
+- 37 (16/12/2026) : glisser sur le « ↳ » (le « ⋯ » d'une tâche pendant le glissement) = devenir
+  sa dernière sous-tâche ; sur la ligne d'un élément d'un autre niveau = prendre sa place à ce
+  niveau (POST /notes/rattacher). Toujours un seul niveau : une tâche qui a des sous-tâches ne
+  peut pas entrer dans une autre. Pas essayé avec Prunel ni sur le vrai Google (la synchro
+  utilise le même « déplacer » que l'étape 32). À essayer avec la prochaine version.
 
 ## Non essayé sur le vrai Google (à surveiller)
 

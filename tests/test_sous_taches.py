@@ -159,3 +159,55 @@ def test_sous_taches_avec_google(carnet):
     inst, c = synchro(carnet, g, inst)
     assert [t["title"] for t in g.taches_dict.values()] == ["Payer le loyer"]
     assert synchro(carnet, g, inst)[1] == {"vers_google": 0, "depuis_google": 0}
+
+
+def test_glisser_sur_une_tache(carnet):
+    """Étape 37 : glisser un élément sur le « ↳ » d'une tâche en fait une sous-tâche ;
+    le poser sur un élément d'un autre niveau le met à sa place, à ce niveau."""
+    demenagement(carnet)
+    carnet.ajouter("Tâches", "Appeler EDF ⏫")
+
+    def rattacher(x, cible, dedans):
+        a, c = el(carnet, x), el(carnet, cible)
+        return carnet.rattacher("Tâches", a["ligne"], a["texte"], c["ligne"], c["texte"], dedans)
+
+    # Une tâche (sans sous-tâches) devient la dernière sous-tâche de « Payer le loyer ».
+    r = rattacher("Appeler EDF", "Payer le loyer", True)
+    assert r["tache"] == "Payer le loyer"
+    assert arbre(carnet)[-2:] == [("Payer le loyer", False, None),
+                                  ("Appeler EDF", False, "Payer le loyer")]
+    assert el(carnet, "Appeler EDF").get("priorite") == "haute"           # rien de perdu
+    # Une sous-tâche posée sur une autre tâche : sous-tâche de cette autre tâche.
+    rattacher("Réserver le camion", "Payer le loyer", True)
+    assert arbre(carnet) == [("Déménagement", False, None),
+                             ("Cartons\nau supermarché", False, "Déménagement"),
+                             ("Payer le loyer", False, None),
+                             ("Appeler EDF", False, "Payer le loyer"),
+                             ("Réserver le camion", False, "Payer le loyer")]
+    # Une sous-tâche posée sur une tâche : elle en sort, à la place de cette tâche.
+    r = rattacher("Réserver le camion", "Déménagement", False)
+    assert r["sorti"] and not r["tache"]
+    assert [t for t, _, p in arbre(carnet) if p is None] == ["Réserver le camion", "Déménagement",
+                                                            "Payer le loyer"]
+    # Une tâche posée sur une sous-tâche : elle y entre, à sa place.
+    rattacher("Réserver le camion", "Appeler EDF", False)
+    assert arbre(carnet)[-2:] == [("Réserver le camion", False, "Payer le loyer"),
+                                  ("Appeler EDF", False, "Payer le loyer")]
+    # Refus : un seul niveau ; une tâche dans ses propres sous-tâches ; sur elle-même.
+    with pytest.raises(RefusNote):
+        rattacher("Déménagement", "Payer le loyer", True)          # a des sous-tâches
+    with pytest.raises(RefusNote):
+        rattacher("Payer le loyer", "Appeler EDF", False)          # ses propres sous-tâches
+    with pytest.raises(RefusNote):
+        rattacher("Cartons\nau supermarché", "Appeler EDF", True)  # cible = sous-tâche
+    with pytest.raises(RefusNote):
+        rattacher("Payer le loyer", "Payer le loyer", True)
+    # Les identifiants Google suivent (la synchro envoie le nouveau parent).
+    g = GoogleSousTaches()
+    inst, _ = synchro(carnet, g, {})
+    gid = next(t["id"] for t in g.taches_dict.values() if t["title"] == "Appeler EDF")
+    assert g.taches_dict[gid].get("parent")
+    rattacher("Appeler EDF", "Déménagement", False)
+    inst, _ = synchro(carnet, g, inst)
+    assert ("rattacher", gid, None) in g.appels and "parent" not in g.taches_dict[gid]
+    assert synchro(carnet, g, inst)[1] == {"vers_google": 0, "depuis_google": 0}

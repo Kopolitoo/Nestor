@@ -401,12 +401,15 @@ Point du 16/12/2026, d'après la liste `Projets/Nestor` des notes de l'utilisate
     synchronisée, avec l'icône ; de même pour une liste déplacée dans ce groupe (c'est
     l'« envoyer une liste de Nestor vers Google » de l'étape 16). Une liste supprimée dans
     Google reste dans Nestor et n'y est pas renvoyée (16/12/2026).~~
+- **37.** ~~**Glisser une tâche sur une autre** : pendant qu'on glisse un élément, le « ⋯ » de
+    chaque tâche devient « ↳ » ; y déposer l'élément en fait une sous-tâche. Posé sur la ligne
+    d'un élément d'un autre niveau, il prend sa place à ce niveau : une sous-tâche posée sur
+    une tâche en sort (16/12/2026).~~
 
 ### À faire (assistant), dans l'ordre proposé
 
 Des plus petites aux plus grandes ; l'ordre reste à confirmer par l'utilisateur.
 
-- **37.** **Glisser une tâche sur une autre** pour en faire une sous-tâche (et l'en sortir).
 - **33.** **Pièce jointe** à une note : un fichier copié dans `Documents\Nestor`, ouvert d'un clic,
     retiré si besoin.
 - **38.** **Contacts** synchronisés avec Google Contacts (nouvelle autorisation Google), et un
