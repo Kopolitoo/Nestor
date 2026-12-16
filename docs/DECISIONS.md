@@ -107,9 +107,15 @@ contenu des notes, clés des appareils).
   `Notes\.ordre.json`. Pas encore géré : un renommage fait dans Google.
 - 35 (16/12/2026) : après « ➕ Ajouter », le champ d'ajout reprend le focus, même si l'ajout
   échoue ou si le champ était vide. À essayer avec la prochaine version.
+- 34 (16/12/2026) : une liste du groupe « Google » sans liste Google (créée ici ou déplacée
+  dans le groupe) est créée dans Google Tasks à la synchro suivante. Une liste dont la liste
+  Google a été supprimée dans Google est gardée ici et notée « détachée » dans
+  `google_synchro.json` : elle n'est pas renvoyée tant qu'elle reste dans le groupe. Chez
+  l'utilisateur, `Google/Cartons` (non reliée) partira vers Google à la première synchro.
+  À essayer avec la prochaine version.
 
 ## Non essayé sur le vrai Google (à surveiller)
 
 Envoi d'une série, d'une série coupée ou d'exceptions ; synchro des sous-tâches (création
 sous une tâche, déplacement) ; « ↩ Annuler » d'un changement déjà envoyé ; envoi du nouveau nom
-d'une liste renommée.
+d'une liste renommée ; création d'une liste dans Google (étape 34).

@@ -113,6 +113,9 @@ class ApiTaches:
     def supprimer_liste(self, liste_id: str) -> None:
         self._appel("DELETE", f"/users/@me/lists/{liste_id}")
 
+    def creer_liste(self, titre: str) -> dict:
+        return self._appel("POST", "/users/@me/lists", json={"title": titre})
+
     def renommer_liste(self, liste_id: str, titre: str) -> None:
         self._appel("PATCH", f"/users/@me/lists/{liste_id}", json={"title": titre})
 
@@ -273,6 +276,9 @@ class Google:
                     etat["listes"][c]["principale"] = True
         etat.setdefault("agendas", {})
         etat.setdefault("listes_a_supprimer", [])
+        # Listes du groupe « Google » dont la liste Google a été supprimée dans Google :
+        # gardées dans Nestor, mais pas renvoyées (sinon elles reviendraient sans fin).
+        etat.setdefault("detachees", [])
         return etat
 
     def _enregistrer_etat(self) -> None:
@@ -296,8 +302,15 @@ class Google:
     def liste_renommee(self, ancien: str, nouveau: str, nom: str) -> None:
         """Une liste a été renommée ici : le lien suit, et le nom est envoyé à Google."""
         with self._verrou:
+            detachees = self.etat["detachees"]
+            if ancien in detachees:                 # reste détachée tant qu'elle est du groupe
+                detachees.remove(ancien)
+                if nouveau.startswith(GROUPE + "/"):
+                    detachees.append(nouveau)
+                self._enregistrer_etat()
             x = self.etat["listes"].get(ancien)
             if x is None or ancien == nouveau:
+                self.synchroniser_bientot()         # entrée dans le groupe « Google » ?
                 return
             self.etat["listes"][nouveau] = self.etat["listes"].pop(ancien)
             x["titre_a_envoyer"] = nom
@@ -313,11 +326,17 @@ class Google:
             listes = self.etat["listes"]
             for c in [c for c in listes if c.startswith(ancien + "/")]:
                 listes[nouveau + c[len(ancien):]] = listes.pop(c)
+            self.etat["detachees"] = [nouveau + c[len(ancien):] if c.startswith(ancien + "/") else c
+                                      for c in self.etat["detachees"]]
             self._enregistrer_etat()
+        self.synchroniser_bientot()
 
     def liste_supprimee(self, chemin: str) -> None:
         """Une liste reliée à Google a été supprimée ici : elle le sera aussi dans Google."""
         with self._verrou:
+            if chemin in self.etat["detachees"]:
+                self.etat["detachees"].remove(chemin)
+                self._enregistrer_etat()
             x = self.etat["listes"].pop(chemin, None)
             if x is None:
                 return
@@ -419,6 +438,7 @@ class Google:
                         del x["titre_a_envoyer"]
                         self._enregistrer_etat()
                 self._suivre_listes_google(api)
+                self._envoyer_nouvelles_listes(api)
                 for chemin, x in self.etat["listes"].items():
                     try:
                         self.carnet.elements(chemin)
@@ -472,6 +492,8 @@ class Google:
         for chemin in [c for c, x in listes.items() if x["google"] not in ids]:
             log.info("Liste supprimée dans Google, plus synchronisée : %s", chemin)
             del listes[chemin]
+            if chemin.startswith(GROUPE + "/") and chemin not in self.etat["detachees"]:
+                self.etat["detachees"].append(chemin)
         lies = {x["google"] for x in listes.values()} | set(self.etat["listes_a_supprimer"])
         for l in distantes:
             if l["id"] in lies:
@@ -479,6 +501,30 @@ class Google:
             chemin = self._liste_locale(l.get("title") or "Sans titre")
             listes[chemin] = {"google": l["id"], "instantane": {}}
             log.info("Nouvelle liste Google suivie : %s", chemin)
+        self._enregistrer_etat()
+
+    def _listes_a_envoyer(self) -> list[str]:
+        """Les listes du groupe « Google » de Nestor qui n'ont pas encore de liste Google
+        (créées ici, ou déplacées dans le groupe), sauf celles supprimées dans Google."""
+        dossier = self.carnet.racine / GROUPE
+        if not dossier.is_dir():
+            return []
+        ecartees = set(self.etat["listes"]) | set(self.etat["detachees"])
+        return [f"{GROUPE}/{f.stem}" for f in sorted(dossier.glob("*.md"))
+                if f.is_file() and not f.name.startswith(".")
+                and f"{GROUPE}/{f.stem}" not in ecartees]
+
+    def _envoyer_nouvelles_listes(self, api) -> None:
+        """Crée dans Google Tasks les listes du groupe « Google » qui n'y sont pas encore ;
+        leurs éléments partent ensuite avec la synchro normale."""
+        presentes = {f"{GROUPE}/{f.stem}" for f in (self.carnet.racine / GROUPE).glob("*.md")} \
+            if (self.carnet.racine / GROUPE).is_dir() else set()
+        self.etat["detachees"] = [c for c in self.etat["detachees"] if c in presentes]
+        for chemin in self._listes_a_envoyer():
+            gid = api.creer_liste(chemin.split("/", 1)[1])["id"]
+            self.etat["listes"][chemin] = {"google": gid, "instantane": {}}
+            self._enregistrer_etat()            # tout de suite : jamais deux fois la même
+            log.info("Liste créée aussi dans Google : %s", chemin)
         self._enregistrer_etat()
 
     def _liste_locale(self, titre: str) -> str:
@@ -524,7 +570,7 @@ class Google:
             if self.connecte():
                 suivis = list(self.etat["listes"]) + ["agenda:" + c for c in self.etat["agendas"]]
                 change = any(self._date_fichier(c) != self._dates_fichiers.get(c)
-                             for c in suivis)
+                             for c in suivis) or bool(self._listes_a_envoyer())
                 if change or time.monotonic() - derniere_complete >= INTERVALLE_S \
                         or self._reveil.is_set():
                     self._reveil.clear()

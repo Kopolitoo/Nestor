@@ -395,6 +395,8 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                                             f"{'s' if n > 1 else ''}."})
                 if p == ["notes", "creer"]:
                     r = carnet.creer_liste(corps.get("nom"), corps.get("groupe") or "")
+                    if google is not None:
+                        google.synchroniser_bientot()       # dans le groupe « Google » ?
                     return self._json(200, {"ok": True, "reponse": f"Liste « {r['nom']} » créée.",
                                             **r})
                 if p == ["notes", "partager"]:
