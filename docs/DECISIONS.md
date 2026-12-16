@@ -18,6 +18,10 @@ contenu des notes, clés des appareils).
 
 ## Décisions (06/12/2026 et après)
 
+- **Branches et versions** (16/12/2026) : on travaille sur une branche par lot de
+  corrections ou d'améliorations ; une pull request vers `main` quand le lot est fini, puis
+  une nouvelle petite version. L'étape 35 avait encore été poussée directement sur `main`
+  (790dc9c) ; le premier lot est la branche `ameliorations`.
 - **Nom** : « Maison » est devenu **Nestor** le 06/12/2026. Nestor est l'assistant ; la
   domotique n'en est qu'une partie.
 - **Mot-clé « Nestor »** devant toutes les commandes de l'assistant dans Vocea, domotique
@@ -102,7 +106,7 @@ contenu des notes, clés des appareils).
   principale est marquée dans `google_synchro.json`, la liste des tâches de la voix dans
   `Notes\.ordre.json`. Pas encore géré : un renommage fait dans Google.
 - 35 (16/12/2026) : après « ➕ Ajouter », le champ d'ajout reprend le focus, même si l'ajout
-  échoue ou si le champ était vide. En attente d'essai par l'utilisateur.
+  échoue ou si le champ était vide. À essayer avec la prochaine version.
 
 ## Non essayé sur le vrai Google (à surveiller)
 

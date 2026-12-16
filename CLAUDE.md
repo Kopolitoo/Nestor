@@ -30,9 +30,15 @@ route : `README.md`. Décisions, préférences, état et travaux en cours : `doc
 - Nestor tourne en `pythonw` (`demarrer_nestor.pyw`) sur http://127.0.0.1:8765, lancé par le
   raccourci « Nestor » du dossier Démarrage de Windows. Pour le relancer après un changement :
   arrêter ce processus, puis ouvrir le raccourci. Les POST demandent l'en-tête `X-Nestor: 1`.
-- L'utilisateur teste chaque étape avant la suivante. Commits en français, poussés sur
-  `main` une fois les tests passés ; tenir à jour la feuille de route du README et
-  `docs/DECISIONS.md`.
+- **Travail sur une branche** (depuis le 16/12/2026) : jamais de commit direct sur `main`.
+  Un lot de corrections ou d'améliorations se fait sur une branche (commits en français,
+  poussés une fois les tests passés) ; quand le lot est fini, une pull request vers `main`,
+  puis une nouvelle petite version (voir « Publier une version »). Tenir à jour la feuille de
+  route du README et `docs/DECISIONS.md` sur la branche.
+- L'utilisateur n'utilise que la version installée : il essaie un lot avec la nouvelle
+  version publiée après la pull request (l'installateur d'une pull request n'est construit
+  que si elle touche l'installation). Avant, vérifier avec un Nestor d'essai à part (faux
+  appareils, notes dans un dossier temporaire, sans Google), jamais sur ses données.
 - L'interface WebSocket de la K1 (port 9999) n'est pas documentée : on ne fait que lire.
 - **Publier une version** (mise à jour, release) : numéro dans `nestor/__init__.py`, workflow
   *Installateur* sur GitHub, relire puis publier la release (README).
