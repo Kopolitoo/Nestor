@@ -127,3 +127,14 @@ def test_serveur(carnet, tmp_path):
     finally:
         s.shutdown()
         s.server_close()
+
+
+def test_fenetre_trouvee_par_son_titre():
+    """Le fichier ouvert s'affiche derrière le navigateur : on retrouve sa fenêtre (la plus
+    en avant) par son nom, sans l'extension, en ignorant la casse."""
+    from nestor.fenetres import trouver
+    titres = [(1, "Nestor — Notes - Google Chrome"), (2, "IMG19.jpg - IrfanView"),
+              (3, "img19.jpg - IrfanView"), (4, "Devis cuisine - Word")]
+    assert trouver("img19", titres) == 2
+    assert trouver("Devis cuisine", titres) == 4
+    assert trouver("absent", titres) is None and trouver("  ", titres) is None

@@ -30,7 +30,7 @@ from types import SimpleNamespace
 from datetime import date, datetime, time as heure, timedelta
 from urllib.parse import quote
 
-from . import dates
+from . import dates, fenetres
 from .agenda import AGENDA_PRINCIPAL, Agenda
 from .maison import Maison, Resultat
 from .notes import Carnet, RefusNote
@@ -137,11 +137,15 @@ def _question(texte: str) -> Resultat:
 
 class Assistant:
     def __init__(self, maison: Maison, carnet: Carnet | None, ouvrir=webbrowser.open,
-                 agenda: Agenda | None = None) -> None:
+                 agenda: Agenda | None = None, ouvrir_fichier=None) -> None:
         self.maison = maison
         self.carnet = carnet
         self.agenda = agenda
         self.ouvrir = ouvrir
+        # Un fichier (pièce jointe) : ouvert puis mis devant (Nestor tourne en fond). Avec un
+        # `ouvrir` donné (essais), c'est lui qui sert.
+        self.ouvrir_fichier = ouvrir_fichier or (
+            fenetres.ouvrir_devant if ouvrir is webbrowser.open else ouvrir)
         self._question: _Question | None = None
         self._verrou = threading.Lock()
 
