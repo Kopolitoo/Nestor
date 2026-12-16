@@ -395,7 +395,8 @@ Point du 16/12/2026, d'après la liste `Projets/Nestor` des notes de l'utilisate
 - ~~Étape 36 (**grand écran sans défiler**, « les 5 cartes de logiciels ») : la remarque
   concernait le site kopol.xyz, où elle est faite.~~
 - **35.** ~~**Curseur après « Ajouter »** : après un ajout au bouton, le champ d'ajout (une ligne
-    ou note longue) reprend le focus, prêt pour la saisie suivante (16/12/2026).~~
+    ou note longue) reprend le focus, prêt pour la saisie suivante ; de même juste après la
+    création d'une liste (16/12/2026).~~
 - **34.** ~~**Liste créée dans le groupe « Google »** : créée aussi dans Google Tasks et
     synchronisée, avec l'icône ; de même pour une liste déplacée dans ce groupe (c'est
     l'« envoyer une liste de Nestor vers Google » de l'étape 16). Une liste supprimée dans

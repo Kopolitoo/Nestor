@@ -687,7 +687,7 @@ function montrer(vue) {
   $("vue-import").hidden = vue !== "import";
   // Pendant une question ou un formulaire, rien d'autre à regarder par erreur.
   for (const a of document.querySelectorAll(".entete a, #bouton-nouvelle, #bouton-google")) a.hidden = vue !== "notes";
-  if (vue === "notes") { $("titre").textContent = "Notes"; etat.signature = ""; relever(); }
+  if (vue === "notes") { $("titre").textContent = "Notes"; etat.signature = ""; return relever(); }
 }
 
 // ------------------------------------------------------------------ actions
@@ -1165,7 +1165,9 @@ async function valider() {
   }
   if (r.ok) {
     if (r.chemin) history.replaceState(null, "", "#" + encodeURIComponent(r.chemin));
-    montrer("notes");
+    await montrer("notes");
+    // Une liste neuve : le curseur attend son premier élément.
+    if (etat.mode === "nouvelle") (etat.longue ? $("texte-long") : $("texte-court")).focus();
   }
 }
 

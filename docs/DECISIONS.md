@@ -106,7 +106,9 @@ contenu des notes, clés des appareils).
   principale est marquée dans `google_synchro.json`, la liste des tâches de la voix dans
   `Notes\.ordre.json`. Pas encore géré : un renommage fait dans Google.
 - 35 (16/12/2026) : après « ➕ Ajouter », le champ d'ajout reprend le focus, même si l'ajout
-  échoue ou si le champ était vide. À essayer avec la prochaine version.
+  échoue ou si le champ était vide. Ajouté à la demande de l'utilisateur : après la création
+  d'une liste (➕ Nouvelle liste), le curseur est aussi dans son champ d'ajout. À essayer avec
+  la prochaine version.
 - 34 (16/12/2026) : une liste du groupe « Google » sans liste Google (créée ici ou déplacée
   dans le groupe) est créée dans Google Tasks à la synchro suivante. Une liste dont la liste
   Google a été supprimée dans Google est gardée ici et notée « détachée » dans
