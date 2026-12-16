@@ -730,7 +730,7 @@ async function ajouter(ev) {
   ev.preventDefault();
   const champ = etat.longue ? $("texte-long") : $("texte-court");
   const texte = champ.value.trim();
-  if (!texte || !etat.liste) return;
+  if (!texte || !etat.liste) { champ.focus(); return; }
   // Dans la liste des tâches, une date à la fin (« appeler Paul demain à 10 h ») devient le rappel.
   const r = await action("/notes/ajouter", { chemin: etat.liste.chemin, texte,
                                              avec_date: Boolean(etat.liste.taches) });
@@ -741,6 +741,9 @@ async function ajouter(ev) {
     zone.scrollTop = zone.scrollHeight;      // la note vient d'arriver en bas
     majDefilement();
   }
+  // Le clic sur « Ajouter » a pris le focus : le champ le reprend, prêt pour la suite
+  // (même après un échec, le texte y est resté).
+  champ.focus();
 }
 
 async function trier(ordre) {

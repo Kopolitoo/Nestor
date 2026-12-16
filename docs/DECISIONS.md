@@ -101,6 +101,8 @@ contenu des notes, clés des appareils).
 - Renommer une liste reliée à Google garde le lien (le nouveau nom part vers Google) ; la
   principale est marquée dans `google_synchro.json`, la liste des tâches de la voix dans
   `Notes\.ordre.json`. Pas encore géré : un renommage fait dans Google.
+- 35 (16/12/2026) : après « ➕ Ajouter », le champ d'ajout reprend le focus, même si l'ajout
+  échoue ou si le champ était vide. En attente d'essai par l'utilisateur.
 
 ## Non essayé sur le vrai Google (à surveiller)
 
