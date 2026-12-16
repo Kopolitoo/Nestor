@@ -48,6 +48,8 @@ Adresses (réponses en JSON) :
        /notes/importer {texte, chemin | nouvelle: {nom, groupe}, apercu, sans_doublons},
        /notes/ordre-groupes {groupes}, /notes/vider {chemin} (retire les cochés),
        /notes/creer {nom, groupe}, /notes/trier {chemin, ordre: "faits_en_bas"},
+       /notes/joindre?chemin=…&ligne=…&texte=…&nom=… (corps : le fichier, 100 Mo au plus),
+       /notes/retirer-piece {chemin, ligne, texte, nom}, /notes/ouvrir-piece {nom},
        /notes/rattacher {chemin, ligne, texte, cible_ligne, cible_texte, dedans}
          (glisser-déposer : sous-tâche de la cible, ou à sa place et à son niveau),
        /notes/renommer {chemin, nom, groupe} (renommer et/ou changer de groupe),
@@ -101,6 +103,11 @@ log = logging.getLogger("nestor.serveur")
 
 HOTES_AUTORISES = {"127.0.0.1", "localhost"}
 TAILLE_MAX = 10_000
+PIECE_MAX = 100 * 1024 * 1024        # une pièce jointe : 100 Mo au plus
+# Pièces jointes qu'un clic ne lance pas (programmes, scripts) : on montre leur dossier.
+EXTENSIONS_A_NE_PAS_LANCER = {".exe", ".com", ".bat", ".cmd", ".ps1", ".vbs", ".vbe", ".js",
+                              ".jse", ".wsf", ".wsh", ".msi", ".msp", ".scr", ".hta", ".lnk",
+                              ".pif", ".reg", ".jar", ".cpl", ".url", ".appref-ms"}
 PAGE_HISTORIQUE = Path(__file__).with_name("historique.html")
 PAGE_MAISON = Path(__file__).with_name("maison.html")
 PAGE_REGLAGES = Path(__file__).with_name("reglages.html")
@@ -347,6 +354,20 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
                     r = carnet.imbriquer(chemin, int(corps.get("ligne")), corps.get("texte"), sous)
                     return self._json(200, {"ok": True, "reponse": f"Sous-tâche de « {r['tache']} »."
                                             if sous else "Redevenue une tâche.", **r})
+                if p == ["notes", "retirer-piece"]:
+                    r = carnet.retirer_piece(chemin, int(corps.get("ligne")), corps.get("texte"),
+                                             str(corps.get("nom") or ""))
+                    return self._json(200, {"ok": True, "reponse":
+                                            f"« {r['nom']} » retiré (mis dans la corbeille).", **r})
+                if p == ["notes", "ouvrir-piece"]:
+                    f = carnet.chemin_piece(str(corps.get("nom") or ""))
+                    if f.suffix.lower() in EXTENSIONS_A_NE_PAS_LANCER:
+                        assistant.ouvrir(str(f.parent))
+                        return self._json(200, {"ok": True, "reponse":
+                                                f"« {f.name} » est un programme : Nestor ne le lance "
+                                                "pas, voici son dossier."})
+                    assistant.ouvrir(str(f))
+                    return self._json(200, {"ok": True})
                 if p == ["notes", "rattacher"]:
                     r = carnet.rattacher(chemin, int(corps.get("ligne")), corps.get("texte"),
                                          int(corps.get("cible_ligne")), corps.get("cible_texte"),
@@ -624,7 +645,32 @@ def creer_serveur(maison: Maison, port: int, hote: str = "127.0.0.1",
             return self._json(404, {"ok": False, "reponse": "Adresse inconnue."})
 
         # -------------------------------------------------- POST
+        def _joindre(self):
+            """POST /notes/joindre?chemin=…&ligne=…&texte=…&nom=… : le corps est le fichier."""
+            taille = int(self.headers.get("Content-Length") or 0)
+            if taille > PIECE_MAX:
+                self.close_connection = True
+                return self._json(413, {"ok": False, "reponse": "Fichier trop gros (100 Mo au plus)."})
+            donnees = self.rfile.read(taille) if taille else b""
+            if not self._hote_correct() or not self._origine_correcte():
+                return self._json(403, {"ok": False, "reponse": "Hôte refusé."})
+            if self.headers.get("X-Nestor") != "1":
+                return self._json(403, {"ok": False, "reponse": "En-tête X-Nestor manquant."})
+            if carnet is None:
+                return self._json(503, {"ok": False, "reponse": "Notes désactivées."})
+            q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+            try:
+                r = carnet.joindre(q.get("chemin", ""), int(q.get("ligne", "-1")), q.get("texte", ""),
+                                   q.get("nom", ""), donnees)
+            except RefusNote as e:
+                return self._json(200, {"ok": False, "reponse": str(e)})
+            except ValueError:
+                return self._json(400, {"ok": False, "reponse": "Demande illisible."})
+            return self._json(200, {"ok": True, "reponse": f"« {r['nom']} » joint.", **r})
+
         def do_POST(self):
+            if self._chemin() == ["notes", "joindre"]:
+                return self._joindre()
             # Le corps est lu avant tout refus : sinon Windows coupe parfois la connexion
             # avant que le client ait lu la réponse.
             try:

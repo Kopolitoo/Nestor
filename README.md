@@ -405,13 +405,17 @@ Point du 16/12/2026, d'après la liste `Projets/Nestor` des notes de l'utilisate
     chaque tâche devient « ↳ » ; y déposer l'élément en fait une sous-tâche. Posé sur la ligne
     d'un élément d'un autre niveau, il prend sa place à ce niveau : une sous-tâche posée sur
     une tâche en sort (16/12/2026).~~
+- **33.** ~~**Pièces jointes** : dans l'écran ⋯, « 📎 Joindre un fichier… » (ou glisser un fichier
+    depuis l'Explorateur sur l'élément ou sur l'écran ⋯). Le fichier est copié dans
+    `Documents\Nestor\Pièces jointes` (100 Mo au plus) et noté `📎 [[nom]]` dans la note, comme un
+    lien d'Obsidian ; il reste dans Nestor (pas envoyé à Google). Un clic sur 📎 l'ouvre avec son
+    logiciel habituel (un programme n'est pas lancé : son dossier s'ouvre). ✖ le retire : le
+    fichier va dans `Corbeille\Pièces jointes`, comme ceux d'un élément supprimé (16/12/2026).~~
 
 ### À faire (assistant), dans l'ordre proposé
 
 Des plus petites aux plus grandes ; l'ordre reste à confirmer par l'utilisateur.
 
-- **33.** **Pièce jointe** à une note : un fichier copié dans `Documents\Nestor`, ouvert d'un clic,
-    retiré si besoin.
 - **38.** **Contacts** synchronisés avec Google Contacts (nouvelle autorisation Google), et un
     rendez-vous relié à un contact.
 - **26.** **Commandes Vocea fournies par Nestor** : Nestor publie ses commandes, Vocea les montre

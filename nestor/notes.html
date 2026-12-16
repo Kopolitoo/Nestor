@@ -109,6 +109,15 @@
   #elements .progres + .prio, #elements .progres + .rappel { margin-left: .4rem; }
   #elements .prio + .rappel { margin-left: .4rem; }
   #elements .libelle + .rappel, #elements .libelle + .prio { margin-left: auto; }
+  /* Pièces jointes : « 📎 » sur l'élément (un clic l'ouvre) ; écran ⋯ : un bouton par fichier. */
+  #elements .trombone { flex: none; margin-left: .5rem; padding: 0 .3rem; border-radius: .3rem;
+                        color: var(--text-secondary); font-size: .9em; white-space: nowrap; }
+  #elements .trombone:hover { background: var(--surface-2); color: var(--text); }
+  #elements .libelle + .trombone { margin-left: auto; }
+  .pieces { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+  .piece { display: inline-flex; gap: .2rem; }
+  .piece button.retirer { padding-left: .5rem; padding-right: .5rem; }
+  #el-zone-pieces.cible { border-radius: .4rem; }
   .tri { display: inline-flex; gap: .3rem; align-items: center; }
   .tri span { color: var(--text-secondary); }
   .vide { color: var(--text-secondary); margin: .8rem 0; }
@@ -269,6 +278,14 @@
     <div class="barre">
       <input type="text" id="el-rappel" maxlength="100" autocomplete="off"
              placeholder="ex. « demain à 10 heures » — vide : pas de rappel" aria-label="Rappel">
+    </div>
+    <div id="el-zone-pieces">
+      <h2>Pièces jointes</h2>
+      <div class="pieces" id="el-pieces"></div>
+      <div class="barre actions-el">
+        <button id="el-joindre" title="Copier un fichier dans Documents\Nestor\Pièces jointes et l'attacher (ou le glisser ici depuis l'Explorateur)">📎 Joindre un fichier…</button>
+        <input type="file" id="el-fichier" multiple hidden>
+      </div>
     </div>
     <div class="barre actions-el">
       <button id="el-enregistrer">✔ Enregistrer</button>
@@ -625,6 +642,17 @@ function dessinerListe() {
       p.title = `${faites} sous-tâche${faites > 1 ? "s" : ""} faite${faites > 1 ? "s" : ""} sur ${total}`;
       b.append(p);
     }
+    if (e.pieces) {
+      const t = el("span", "trombone", e.pieces.length > 1 ? `📎 ${e.pieces.length}` : "📎");
+      t.title = e.pieces.length > 1 ? "Pièces jointes : " + e.pieces.join(", ")
+                                    : `Ouvrir « ${e.pieces[0]} »`;
+      // Un clic sur le trombone ouvre le fichier (plusieurs : l'écran ⋯), sans cocher.
+      t.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        if (e.pieces.length === 1) ouvrirPiece(e.pieces[0]); else ouvrirElement(e);
+      });
+      b.append(t);
+    }
     if (e.rappel) b.append(etiquetteRappel(e));
     b.addEventListener("click", () => cocher(e));
     const plus = el("button", e.parent === undefined ? "plus-el recoit" : "plus-el");
@@ -651,6 +679,9 @@ function dessinerListe() {
                           && g.element.parent !== e.ligne && !g.element.sous,
              (g) => rattacher(g.element, e, true));
     }
+    // Un fichier glissé depuis l'Explorateur sur un élément : pièce jointe.
+    recevoirFichiers(rangee, () => ({ chemin: l.chemin, ligne: e.ligne, texte: e.texte }),
+                     () => { etat.signature = ""; relever(); });
     colonnes[colonne].append(rangee);
   }
 }
@@ -899,6 +930,8 @@ function ouvrirElement(e) {
   $("el-texte").value = e.texte;
   etat.element.priorite = e.priorite || "";
   majPriorite();
+  etat.element.pieces = [...(e.pieces || [])];
+  dessinerPieces();
   etat.rappelDit = e.rappel ? rappelLisible(e.rappel) : "";
   $("el-rappel").value = etat.rappelDit;
   $("zone-destinations").hidden = true;
@@ -1001,6 +1034,90 @@ async function ajouterSousTache() {
   if (r.ok) rafraichirSousTaches();
   $("el-sous").focus();
 }
+// ------------------------------------------------------------------ pièces jointes
+const PIECE_MAX = 100 * 1024 * 1024;
+
+// Envoie les fichiers un par un ; renvoie les noms donnés par Nestor.
+async function joindreFichiers(cible, fichiers) {
+  const noms = [];
+  etat.enCours = true;
+  try {
+    for (const f of fichiers) {
+      if (f.size > PIECE_MAX) { message(`« ${f.name} » est trop gros (100 Mo au plus).`, false); continue; }
+      const q = new URLSearchParams({ chemin: cible.chemin, ligne: cible.ligne, texte: cible.texte, nom: f.name });
+      let r;
+      try {
+        r = await (await fetch("/notes/joindre?" + q, { method: "POST", cache: "no-store",
+          headers: { "Content-Type": "application/octet-stream", "X-Nestor": "1" }, body: f })).json();
+      } catch (err) { r = { ok: false, reponse: `« ${f.name} » n'a pas pu être lu ou envoyé.` }; }
+      message(r.reponse || "", r.ok);
+      if (r.ok) noms.push(r.nom); else break;
+    }
+  } finally { etat.enCours = false; }
+  return noms;
+}
+
+function recevoirFichiers(zone, cible, apres) {
+  const fichiers = (ev) => !etat.glisse && ev.dataTransfer && [...ev.dataTransfer.types].includes("Files");
+  zone.addEventListener("dragover", (ev) => {
+    if (fichiers(ev)) { ev.preventDefault(); ev.stopPropagation(); zone.classList.add("cible"); }
+  });
+  zone.addEventListener("dragleave", () => zone.classList.remove("cible"));
+  zone.addEventListener("drop", async (ev) => {
+    if (!fichiers(ev)) return;
+    ev.preventDefault(); ev.stopPropagation();
+    zone.classList.remove("cible");
+    const noms = await joindreFichiers(cible(), ev.dataTransfer.files);
+    apres(noms);
+  });
+}
+// Un fichier lâché à côté d'une cible : le navigateur ne doit pas l'ouvrir à la place de la page.
+for (const t of ["dragover", "drop"]) {
+  window.addEventListener(t, (ev) => {
+    if (ev.dataTransfer && [...ev.dataTransfer.types].includes("Files")) ev.preventDefault();
+  });
+}
+
+async function ouvrirPiece(nom) {
+  const r = await action("/notes/ouvrir-piece", { nom });
+  if (r.ok && !r.reponse) message(`« ${nom} » s'ouvre.`, true);
+}
+
+function dessinerPieces() {
+  const zone = $("el-pieces");
+  zone.replaceChildren();
+  const pieces = etat.element.pieces;
+  if (!pieces.length) zone.append(el("span", "place", "Aucune. Joignez un fichier, ou glissez-le ici depuis l'Explorateur."));
+  for (const nom of pieces) {
+    const bloc = el("span", "piece");
+    const ouvrir = el("button", null, "📄 " + nom);
+    ouvrir.title = "Ouvrir avec son logiciel habituel";
+    ouvrir.setAttribute("aria-label", `Ouvrir « ${nom} »`);
+    ouvrir.addEventListener("click", () => ouvrirPiece(nom));
+    const retirer = el("button", "retirer", "✖");
+    retirer.title = `Retirer « ${nom} » (le fichier va dans la corbeille)`;
+    retirer.setAttribute("aria-label", retirer.title);
+    retirer.addEventListener("click", () => retirerPiece(nom));
+    bloc.append(ouvrir, retirer);
+    zone.append(bloc);
+  }
+}
+
+async function retirerPiece(nom) {
+  const x = etat.element;
+  const r = await action("/notes/retirer-piece", { chemin: x.chemin, ligne: x.ligne, texte: x.texte, nom });
+  if (r.ok) { x.pieces = x.pieces.filter((n) => n !== nom); dessinerPieces(); }
+}
+
+async function choisirFichiers() {
+  const champ = $("el-fichier");
+  if (!champ.files.length) return;
+  const noms = await joindreFichiers(etat.element, champ.files);
+  champ.value = "";
+  etat.element.pieces.push(...noms);
+  dessinerPieces();
+}
+
 async function rattacher(x, cible, dedans) {
   const r = await action("/notes/rattacher", { chemin: etat.liste.chemin, ligne: x.ligne, texte: x.texte,
                                                cible_ligne: cible.ligne, cible_texte: cible.texte, dedans });
@@ -1053,7 +1170,9 @@ function demanderSuppression() {
   const sous = x ? sousTaches(x) : [];
   const question = sous.length ? `Supprimer cette tâche et ses ${sous.length} sous-tâche${sous.length > 1 ? "s" : ""} ?`
                                : `Supprimer cet élément de « ${etat.liste.nom} » ?`;
-  const detail = e.texte + sous.map((y) => "\n   " + (y.fait ? "✓ " : "◦ ") + y.texte.split("\n")[0]).join("");
+  const pieces = [x, ...sous].filter(Boolean).flatMap((y) => y.pieces || []);
+  const detail = e.texte + sous.map((y) => "\n   " + (y.fait ? "✓ " : "◦ ") + y.texte.split("\n")[0]).join("")
+    + (pieces.length ? "\n\n📎 " + pieces.join(", ") + " : dans la corbeille de Nestor" : "");
   demander(question, detail, async () => {
     montrer("notes");
     await action("/notes/supprimer", e);
@@ -1224,6 +1343,10 @@ $("el-supprimer").addEventListener("click", demanderSuppression);
 $("el-annuler").addEventListener("click", () => { message(""); montrer("notes"); });
 $("el-monter").addEventListener("click", () => bougerElement(-1));
 $("el-ajouter-sous").addEventListener("click", ajouterSousTache);
+$("el-joindre").addEventListener("click", () => $("el-fichier").click());
+$("el-fichier").addEventListener("change", choisirFichiers);
+recevoirFichiers($("el-zone-pieces"), () => etat.element,
+                 (noms) => { etat.element.pieces.push(...noms); dessinerPieces(); });
 $("el-sous").addEventListener("keydown", (ev) => { if (ev.key === "Enter") ajouterSousTache(); });
 $("el-devenir-sous").addEventListener("click", () => imbriquer(true));
 $("el-sortir").addEventListener("click", () => imbriquer(false));

@@ -120,6 +120,14 @@ contenu des notes, clés des appareils).
   niveau (POST /notes/rattacher). Toujours un seul niveau : une tâche qui a des sous-tâches ne
   peut pas entrer dans une autre. Pas essayé avec Prunel ni sur le vrai Google (la synchro
   utilise le même « déplacer » que l'étape 32). À essayer avec la prochaine version.
+- 33 (16/12/2026) : pièces jointes dans un seul dossier `Documents\Nestor\Pièces jointes`
+  (noms uniques, « (2) » si déjà pris), notées `📎 [[nom]]` entre le texte et la priorité ;
+  locales seulement (Google ne les voit pas, une modification venue de Google les garde).
+  Retirer ou supprimer l'élément : fichier dans `Corbeille\Pièces jointes`, jamais effacé.
+  Un programme ou script joint (.exe, .bat, .ps1…) n'est jamais lancé par un clic. Envoi
+  en octets bruts (POST /notes/joindre, 100 Mo au plus). Pas essayé avec Prunel (bouton
+  « Joindre » = fenêtre de choix de fichier de Windows ; glisser depuis l'Explorateur).
+  À essayer avec la prochaine version.
 
 ## Non essayé sur le vrai Google (à surveiller)
 
