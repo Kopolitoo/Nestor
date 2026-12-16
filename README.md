@@ -39,7 +39,8 @@ Applications) garde les notes, l'agenda, les clés des appareils et l'historique
 L'installateur est fabriqué et essayé par GitHub (`.github/workflows/installateur.yml`,
 `installation/Nestor.iss`). Publier une version : mettre le numéro dans `nestor/__init__.py`,
 puis onglet « Actions » > « Installateur » > « Run workflow » : une release en brouillon est
-préparée, à relire puis publier.
+préparée, à relire puis publier. Ensuite, mettre à jour la page Nestor de
+[kopol.xyz](https://kopol.xyz) (lien de téléchargement et numéro de version).
 
 **Depuis le code** :
 
